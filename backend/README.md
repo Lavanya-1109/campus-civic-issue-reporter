@@ -18,9 +18,8 @@ schema stays defined in exactly one place. If you keep a different repo
 layout, set `DATABASE_ORM_PATH` in `.env` to wherever `database/orm`
 lives.
 
-Duplicate detection is **not implemented** here — it's deferred, per the
-current plan (this mirrors `database/orm/app_demo.py`'s own note). The
-`duplicate_checks` table exists in the schema for later.
+Duplicate detection lives in `app/issues/duplicates.py` — see
+"Duplicate detection" below.
 
 ## Setup
 
@@ -36,10 +35,25 @@ pip install -r requirements.txt
 pip install -r ../database/orm/requirements.txt
 
 cp .env.example .env             # edit DATABASE_URL/JWT_SECRET_KEY if needed
+(cd ../front-end/react && npm ci && npm run build)   # builds the login page
 python run.py                    # http://localhost:5000
 ```
 
-`GET /api/health` should return `{"status": "ok"}` once it's running.
+Open **http://localhost:5000** — the backend serves the whole website
+(`front-end/`) as well as the API, so there's no separate static server
+and no API URL to configure. `GET /api/health` should return
+`{"status": "ok"}`.
+
+### Admin accounts
+
+Administrators and super-admins can't sign up, and `seed.sql` gives every
+seeded user a placeholder password that can't log in. Set real ones
+(against whichever database `DATABASE_URL` points to):
+
+```bash
+flask --app run check-db                                  # schema + which users can't log in
+flask --app run set-password superadmin@thapar.edu        # prompts for the password
+```
 
 ## Auth
 
@@ -64,19 +78,71 @@ nothing on the frontend is trusted for authorization.
 | `GET /api/categories` | anyone authenticated | includes `default_department_id`, `escalation_threshold` |
 | `GET /api/issues` | anyone authenticated | `?status=`, `?department_id=`, `?category_id=`, `?mine=true`. An `administrator`'s `department_id` filter is always forced to their own department, regardless of the query string. Each issue includes `next_status` (the one legal value a `PATCH .../status` could move it to next, or `null` if already `finished`) and `upvoted_by_me` (only meaningful for student/faculty callers) so the frontend doesn't have to guess either one. |
 | `GET /api/issues/<id>` | anyone authenticated | 404 (not 403) if an `administrator` requests an issue outside their department — doesn't confirm it exists |
-| `POST /api/issues` | student, faculty | `category_id` required; `department_id` optional (manual override — sets `was_department_overridden`) |
+| `POST /api/issues/check-duplicates` | student, faculty | Same body as `POST /api/issues`. Read-only: returns `{duplicates: [{similarity_score, issue}, ...]}` (best first, max 3). The frontend calls this before uploading the photo. |
+| `POST /api/issues` | student, faculty | `category_id` required; `department_id` optional (manual override — sets `was_department_overridden`); `photo_url` optional, must be a URL returned by `POST /api/uploads`. If likely duplicates exist, responds **409** with `{error, duplicates}` unless the body has `confirm_not_duplicate: true` — in which case each shown candidate is logged to `duplicate_checks` as `filed_as_new`. |
 | `PATCH /api/issues/<id>/status` | administrator (own dept only), super_admin | `{status}`, one step at a time: `reported → ongoing → finished` |
-| `POST /api/issues/<id>/upvote` | student, faculty | one per user (DB-enforced, and a race that slips past the app-level check still gets a clean 409 from the DB's own unique constraint rather than a 500); crosses `escalation_threshold` → issue flips to `priority: high` and every super_admin gets a notification, all in one transaction |
+| `POST /api/issues/<id>/upvote` | student, faculty | optional body `{duplicate_of: {title, description, area_room}}` when upvoting from the duplicate prompt — logs an `upvoted` row to `duplicate_checks` (score recomputed server-side). One per user (DB-enforced, and a race that slips past the app-level check still gets a clean 409 from the DB's own unique constraint rather than a 500); crosses `escalation_threshold` → issue flips to `priority: high` and every super_admin gets a notification, all in one transaction |
 | `DELETE /api/issues/<id>/upvote` | student, faculty | removing an upvote never de-escalates `priority` back down |
 | `GET /api/notifications` | anyone authenticated | own notifications, unread first — meant to be polled, no websockets |
 | `PATCH /api/notifications/<id>/read` | anyone authenticated | must own the notification |
-| `POST /api/uploads` | student, faculty | multipart `photo` field → `{url}`. Saves to local disk (`UPLOAD_FOLDER`) as a stand-in for Cloudinary/S3, which hasn't been decided yet — swapping it out later only touches `app/uploads/routes.py` |
+| `POST /api/uploads` | student, faculty | multipart `photo` field → `{url}`. PNG/JPEG/WEBP/HEIC up to 8 MB; the real type is checked from the file's magic bytes, not just its extension (413 if too large). Saves to local disk (`UPLOAD_FOLDER`) as a stand-in for Cloudinary/S3, which hasn't been decided yet — swapping it out later only touches `app/uploads/routes.py` |
 | `GET /api/uploads/<filename>` | public | serves a locally stored photo |
+
+## Duplicate detection
+
+Runs at submission time, following the three-signal heuristic in the
+project report (Module 1):
+
+1. **Department** and **building + floor** (case-insensitive exact) are hard
+   filters, and only open issues (`status != finished`) are compared — the
+   "bucket" query, served by `idx_issues_dept_status` / `idx_issues_location`.
+2. Within the bucket, each candidate gets a blended score:
+   `0.7 × TF-IDF cosine(title + description) + 0.3 × fuzzy(area/room)`.
+   Conflicting room numbers ("Room 204" vs "Room 206") exclude a candidate.
+   An identical room with unrelated text scores at most 0.3, so location
+   alone never flags a duplicate.
+3. Candidates scoring ≥ `DUPLICATE_SIMILARITY_THRESHOLD` (default `0.45`,
+   set in `.env`) are shown to the reporter, who chooses to upvote one or
+   file anyway. Nothing is ever auto-merged or rejected.
+
+Every decision is logged to `duplicate_checks`, which is what the
+"duplicate-detection precision" metric is computed from:
+
+```sql
+SELECT decision, count(*) FROM duplicate_checks GROUP BY decision;
+```
+
+## Photo storage (Cloudinary)
+
+With `CLOUDINARY_URL` set, `POST /api/uploads` stores photos on Cloudinary
+(folder `CLOUDINARY_FOLDER`), resized to ≤1600px and re-encoded so camera
+metadata such as GPS location is dropped, and returns an `f_auto,q_auto`
+delivery URL. `POST /api/issues` only accepts photo URLs from *our* cloud
+and folder (or local `/api/uploads/...` paths). Without `CLOUDINARY_URL`,
+photos go to `UPLOAD_FOLDER` on local disk — development only, since hosts
+like Render wipe the disk on every deploy.
+
+## Deploying (Render + Supabase + Cloudinary)
+
+The repo root has a `Dockerfile` (builds the React login page, then runs
+this app under gunicorn, serving API + site from one URL) and a
+`render.yaml` Blueprint.
+
+1. **Cloudinary:** create a free account → Dashboard → API Keys → copy the
+   `CLOUDINARY_URL` (`cloudinary://<key>:<secret>@<cloud_name>`).
+2. **Database:** use the Supabase connection string (Project → Connect →
+   Session pooler), as `postgresql+psycopg2://...?sslmode=require`. Check it
+   and set admin passwords from your machine:
+   `DATABASE_URL=... flask --app run check-db`, then `set-password`.
+3. **Render:** push this repo to GitHub → Render dashboard → **New →
+   Blueprint** → select the repo. Enter `DATABASE_URL` and `CLOUDINARY_URL`
+   when prompted (`JWT_SECRET_KEY` is generated for you). Every push to the
+   default branch redeploys.
+4. Open `https://<service>.onrender.com`. Free instances sleep after ~15
+   minutes idle; the first request after that takes ~30–60 s.
 
 ## What's deliberately not here yet
 
-- Duplicate detection (explicitly deferred).
-- Cloudinary/S3 (photo uploads are local-disk only for now).
 - Refresh tokens — access tokens are short-lived (1 hour by default,
   `JWT_ACCESS_TOKEN_EXPIRES_MINUTES` in `.env`) with no refresh flow,
   which is fine for a course-project demo.

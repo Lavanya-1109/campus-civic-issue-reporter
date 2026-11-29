@@ -1,9 +1,19 @@
 // Shared API client + session helpers for every UnivPulse page.
 // Load this before shared.js and any page-specific script.
 
-// Backend base URL. Change this if your Flask backend isn't running on
-// the default `python run.py` port (see backend/README.md).
-const API_BASE = 'http://localhost:5000';
+// Backend base URL. Empty = same origin: the Flask backend serves these
+// pages itself (locally at http://localhost:5000 via `python run.py`, and
+// on the deployed site), so API calls are just relative /api/... paths.
+// Only set window.CIR_API_BASE (before this script) if you serve the pages
+// from somewhere else, e.g. 'http://localhost:5000'.
+const API_BASE = window.CIR_API_BASE || '';
+
+// Issue photos are either absolute Cloudinary URLs or (local-disk storage)
+// /api/uploads/... paths on the backend.
+function photoUrl(url) {
+  if (!url) return '';
+  return /^https?:\/\//.test(url) ? url : `${API_BASE}${url}`;
+}
 
 const AUTH_STORAGE_KEY = 'univpulse_auth'; // holds {token, user} from login/signup
 
@@ -74,7 +84,12 @@ async function apiFetch(path, options = {}) {
   const data = contentType.includes('application/json') ? await response.json() : null;
 
   if (!response.ok) {
-    throw new Error((data && data.error) || `Request failed (${response.status})`);
+    const error = new Error((data && data.error) || `Request failed (${response.status})`);
+    // Callers that care about a specific failure (e.g. the 409 + duplicate
+    // candidates from POST /api/issues) can inspect these.
+    error.status = response.status;
+    error.data = data;
+    throw error;
   }
   return data;
 }

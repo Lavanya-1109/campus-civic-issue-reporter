@@ -20,6 +20,17 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SELF_SIGNUP_ROLES = {"student", "faculty"}
 
 
+def password_matches(password: str, password_hash: str) -> bool:
+    """bcrypt check that treats a malformed stored hash as "no match" rather
+    than crashing -- database/sql/seed.sql deliberately seeds placeholder
+    strings that aren't valid bcrypt hashes, and bcrypt.checkpw raises
+    ValueError("Invalid salt") on those, which used to surface as a 500."""
+    try:
+        return bcrypt.checkpw(password.encode("utf-8"), (password_hash or "").encode("utf-8"))
+    except ValueError:
+        return False
+
+
 def user_to_dict(user: User) -> dict:
     return {
         "id": str(user.user_id),
@@ -85,9 +96,7 @@ def login():
     password = data.get("password") or ""
 
     user = db_session.query(User).filter_by(email=email).first()
-    if user is None or not bcrypt.checkpw(
-        password.encode("utf-8"), user.password_hash.encode("utf-8")
-    ):
+    if user is None or not password_matches(password, user.password_hash):
         raise ApiError("invalid email or password", 401)
 
     return jsonify({"token": issue_token(user), "user": user_to_dict(user)})

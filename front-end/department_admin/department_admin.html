@@ -1,38 +1,74 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UnivPulse - Department Admin</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&family=Material+Symbols+Outlined:FILL@0..1&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../student_faculty/student_faculty.css">
-  <link rel="stylesheet" href="department_admin.css">
-  <script src="../assets/tailwind.config.js"></script>
-  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Department Admin · Civic Issue Reporter</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23c8102e'/%3E%3Cstop offset='.55' stop-color='%23b40f2a'/%3E%3Cstop offset='1' stop-color='%23a50d26'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M16 27h7l13-9v28l-13-9h-7z' fill='white'/%3E%3Cpath d='M42 24a10 10 0 0 1 0 16' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+<link href="../assets/app.css" rel="stylesheet">
+<!-- Tailwind CDN first, then our config (it assigns to the CDN's global). -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script src="../assets/tailwind.config.js"></script>
 </head>
-<body class="department-page">
-  <header class="department-header">
-    <div class="department-header__inner">
-      <div class="department-brand-group">
-        <a class="department-brand" href="#"><span class="department-brand__mark">UP</span><span>UnivPulse</span></a>
-        <span class="department-meta">UCS503 Course Project</span>
-        <span class="department-role"><span class="material-symbols-outlined">apartment</span><span id="department-scope-label">Department Admin</span></span>
-        <nav class="department-nav" aria-label="Primary navigation"><a class="is-active" href="#">Dashboard</a><a href="../reports/reports.html">Reports</a><a href="#analytics">Analytics</a></nav>
-      </div>
-      <div class="department-actions"><button class="icon-action" type="button" title="Notifications" aria-label="Notifications"><span class="material-symbols-outlined">notifications</span></button><button class="icon-action" type="button" title="Account" aria-label="Account"><span class="material-symbols-outlined">account_circle</span></button></div>
-    </div>
-  </header>
+<body class="bg-surface text-on-surface font-body-md antialiased min-h-screen flex flex-col selection:bg-secondary selection:text-white">
+<!-- Header + footer are rendered by renderShell() in assets/shared.js. -->
+<header id="app-header" class="sticky top-0 z-40 h-16 bg-white/80 border-b border-outline-variant"></header>
+<main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-0"><section class="hero rounded-2xl shadow-hero px-6 py-8 sm:px-10 sm:py-10">
+<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+<div class="max-w-2xl">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 ring-1 ring-white/25 text-label-md font-label-md font-semibold"><span class="material-symbols-outlined text-[16px]">apartment</span>Department Admin</span>
+<h1 id="admin-hero-title" class="mt-3 text-display-sm font-display-sm">Your department's queue</h1>
+<p class="mt-2 text-body-md font-body-md text-white/85">Move each issue forward as work progresses &mdash; the reporter is notified at every step.</p>
+</div>
 
-  <main class="department-feed">
-    <div id="issues-feed-list" class="flex flex-col gap-3.5"></div>
-    <div id="issues-feed-empty" class="hidden department-loading"><span>No reports in your department right now.</span></div>
-  </main>
-
-  <footer class="department-footer"><div><strong>UnivPulse</strong><span>Copyright 2025 UnivPulse - UCS503 Course Project</span></div><nav><a href="#guidelines">Issue Guidelines</a><a href="#status">System Status</a><a href="#safety">Campus Safety</a><a href="#privacy">Privacy Policy</a></nav></footer>
-  <script src="../assets/api.js"></script>
-  <script src="../assets/shared.js"></script>
-  <script src="department_admin.js"></script>
+</div>
+<div class="mt-8 mb-6 grid grid-cols-2 md:grid-cols-5 gap-3"><div class="rounded-xl bg-white/12 ring-1 ring-white/25 backdrop-blur-sm px-4 py-3" style="background-color:rgb(255 255 255 / .12)">
+<p class="flex items-center gap-1.5 text-label-md font-label-md text-white/80"><span class="material-symbols-outlined text-[16px]">pending_actions</span>Open</p>
+<p class="text-display-sm font-display-sm text-white tabular-nums mt-0.5" data-stat="open">&ndash;</p>
+</div><div class="rounded-xl bg-white/12 ring-1 ring-white/25 backdrop-blur-sm px-4 py-3" style="background-color:rgb(255 255 255 / .12)">
+<p class="flex items-center gap-1.5 text-label-md font-label-md text-white/80"><span class="w-2 h-2 rounded-full" style="background:#fca5a5"></span>Reported</p>
+<p class="text-display-sm font-display-sm text-white tabular-nums mt-0.5" data-stat="reported">&ndash;</p>
+</div><div class="rounded-xl bg-white/12 ring-1 ring-white/25 backdrop-blur-sm px-4 py-3" style="background-color:rgb(255 255 255 / .12)">
+<p class="flex items-center gap-1.5 text-label-md font-label-md text-white/80"><span class="w-2 h-2 rounded-full" style="background:#fcd34d"></span>Ongoing</p>
+<p class="text-display-sm font-display-sm text-white tabular-nums mt-0.5" data-stat="ongoing">&ndash;</p>
+</div><div class="rounded-xl bg-white/12 ring-1 ring-white/25 backdrop-blur-sm px-4 py-3" style="background-color:rgb(255 255 255 / .12)">
+<p class="flex items-center gap-1.5 text-label-md font-label-md text-white/80"><span class="material-symbols-outlined text-[16px]">local_fire_department</span>High priority</p>
+<p class="text-display-sm font-display-sm text-white tabular-nums mt-0.5" data-stat="high">&ndash;</p>
+</div><div class="rounded-xl bg-white/12 ring-1 ring-white/25 backdrop-blur-sm px-4 py-3" style="background-color:rgb(255 255 255 / .12)">
+<p class="flex items-center gap-1.5 text-label-md font-label-md text-white/80"><span class="w-2 h-2 rounded-full" style="background:#6ee7b7"></span>Finished</p>
+<p class="text-display-sm font-display-sm text-white tabular-nums mt-0.5" data-stat="finished">&ndash;</p>
+</div></div>
+</section><div class="relative z-10 -mt-7 mx-3 sm:mx-6 bg-white rounded-xl shadow-card border border-outline-variant p-3 flex flex-wrap items-center gap-2">
+<select id="status-filter" aria-label="Filter by status" class="bg-surface-container-low border border-transparent rounded-lg pl-3 pr-9 py-2 text-body-sm font-body-sm font-medium text-on-surface focus:bg-white focus:border-secondary focus:ring-4 focus:ring-secondary/15 outline-none transition cursor-pointer">
+<option value="">All statuses</option>
+<option value="reported">Reported</option>
+<option value="ongoing">Ongoing</option>
+<option value="finished">Finished</option>
+</select>
+<div class="flex-1"></div>
+<div class="relative flex-1 min-w-[12rem] md:max-w-xs">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-outline">search</span>
+<input id="search-input" type="search" placeholder="Search titles, rooms, reporters…" class="w-full bg-surface-container-low border border-transparent rounded-lg pl-10 pr-3 py-2 text-body-sm font-body-sm text-on-surface placeholder:text-outline focus:bg-white focus:border-secondary focus:ring-4 focus:ring-secondary/15 outline-none transition">
+</div>
+</div>
+<div class="flex items-center justify-between mt-8 mb-4">
+<h2 class="text-headline-sm font-headline-sm text-primary">Issue queue</h2>
+<span class="text-label-md font-label-md text-outline">Use the status menu on a card to move it forward</span>
+</div>
+<div id="issues-feed-list" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"></div>
+<div id="issues-feed-empty" class="hidden text-center py-16 px-6 rounded-xl border-2 border-dashed border-outline-variant bg-white/60">
+<span class="inline-flex w-14 h-14 rounded-full bg-secondary-fixed text-secondary items-center justify-center"><span class="material-symbols-outlined text-[28px]">task_alt</span></span>
+<p class="mt-3 text-title-md font-title-md text-primary">All clear</p>
+<p class="mt-1 text-body-sm font-body-sm text-on-surface-variant">No reports in your department match right now.</p>
+</div>
+</main>
+<footer id="app-footer"></footer>
+<script src="../assets/api.js"></script>
+<script src="../assets/shared.js"></script>
+<script src="department_admin.js"></script>
 </body>
 </html>

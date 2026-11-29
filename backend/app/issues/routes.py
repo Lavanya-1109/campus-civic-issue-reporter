@@ -1,10 +1,14 @@
-from flask import Blueprint, g, jsonify, request
+import re
+
+from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.decorators import load_current_user, role_required
 from app.db import (
     Category,
     Department,
+    DuplicateCheck,
+    DuplicateDecision,
     Issue,
     IssuePriority,
     IssueStatus,
@@ -17,6 +21,7 @@ from app.db import (
     db_session,
 )
 from app.errors import ApiError
+from app.issues.duplicates import find_duplicate_candidates, similarity_to_issue
 
 bp = Blueprint("issues", __name__, url_prefix="/api/issues")
 
@@ -145,24 +150,53 @@ def get_issue(issue_id):
     return jsonify(issue_to_dict(issue, upvoted_by_me=upvoted_by_me))
 
 
-@bp.post("")
-@role_required("student", "faculty")
-def create_issue():
-    user = g.current_user
-    data = request.get_json(silent=True) or {}
+REPORT_REQUIRED_FIELDS = ["category_id", "title", "description", "building", "floor", "area_room"]
 
-    required = ["category_id", "title", "description", "building", "floor", "area_room"]
-    missing = [f for f in required if not data.get(f)]
+# Only accept photo URLs that our own /api/uploads endpoint handed out.
+# photo_url is rendered straight into <img src> on every dashboard, so an
+# arbitrary client-supplied string here would be an injection vector (and
+# would let anyone hotlink arbitrary images into the feed).
+_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+LOCAL_PHOTO_URL_RE = re.compile(rf"^/api/uploads/{_UUID}\.(png|jpg|jpeg|webp|heic)$")
+
+
+def _cloudinary_photo_url_re():
+    """Matches URLs app/uploads/routes.py builds for *our* Cloudinary cloud
+    and folder only, e.g. https://res.cloudinary.com/<cloud>/image/upload/
+    f_auto,q_auto/v1712345678/civic-issue-reporter/<uuid>."""
+    cloudinary_url = current_app.config.get("CLOUDINARY_URL") or ""
+    cloud_name = cloudinary_url.rsplit("@", 1)[-1].split("?", 1)[0] if "@" in cloudinary_url else ""
+    if not cloud_name:
+        return None
+    folder = re.escape(current_app.config["CLOUDINARY_FOLDER"])
+    return re.compile(
+        rf"^https://res\.cloudinary\.com/{re.escape(cloud_name)}/image/upload/"
+        rf"f_auto,q_auto/v\d+/{folder}/{_UUID}$"
+    )
+
+
+def is_valid_photo_url(url: str) -> bool:
+    if LOCAL_PHOTO_URL_RE.match(url):
+        return True
+    cloud_re = _cloudinary_photo_url_re()
+    return bool(cloud_re and cloud_re.match(url))
+
+
+def _validate_report_fields(data: dict):
+    missing = [f for f in REPORT_REQUIRED_FIELDS if not str(data.get(f) or "").strip()]
     if missing:
         raise ApiError(f"missing required field(s): {', '.join(missing)}")
 
+
+def _resolve_routing(data: dict):
+    """Returns (category, department_id, was_overridden) for a report
+    payload. Manual department override (README: "manual department
+    selection alongside auto-suggested routing") -- default to the
+    category's suggested department when the reporter didn't override it."""
     category = db_session.get(Category, data["category_id"])
     if category is None:
         raise ApiError("category not found", 404)
 
-    # Manual department override (README: "manual department selection
-    # alongside auto-suggested routing") -- default to the category's
-    # suggested department when the reporter didn't override it.
     requested_department_id = data.get("department_id")
     if requested_department_id:
         department = db_session.get(Department, requested_department_id)
@@ -173,6 +207,86 @@ def create_issue():
     else:
         department_id = category.department_id
         was_overridden = False
+    return category, department_id, was_overridden
+
+
+def _duplicate_candidates_for(data: dict, department_id):
+    return find_duplicate_candidates(
+        department_id=department_id,
+        building=data["building"],
+        floor=str(data["floor"]),
+        area_room=data["area_room"],
+        title=data["title"],
+        description=data["description"],
+        threshold=current_app.config["DUPLICATE_SIMILARITY_THRESHOLD"],
+    )
+
+
+def _candidates_to_json(candidates, user) -> list[dict]:
+    upvoted_ids = set()
+    if candidates:
+        rows = (
+            db_session.query(Upvote.issue_id)
+            .filter(
+                Upvote.user_id == user["user_id"],
+                Upvote.issue_id.in_([issue.issue_id for issue, _ in candidates]),
+            )
+            .all()
+        )
+        upvoted_ids = {row[0] for row in rows}
+    return [
+        {
+            "similarity_score": score,
+            "issue": issue_to_dict(issue, upvoted_by_me=issue.issue_id in upvoted_ids),
+        }
+        for issue, score in candidates
+    ]
+
+
+@bp.post("/check-duplicates")
+@role_required("student", "faculty")
+def check_duplicates():
+    """Read-only pre-submit check: given a would-be report, returns likely
+    duplicates among open issues (best first). The frontend calls this
+    before uploading the photo / creating the issue, so a reporter who ends
+    up upvoting an existing issue never uploads anything. Nothing is
+    logged here -- the reporter's decision is logged when they act on it
+    (POST /api/issues with confirm_not_duplicate, or POST .../upvote with
+    duplicate_of)."""
+    user = g.current_user
+    data = request.get_json(silent=True) or {}
+    _validate_report_fields(data)
+    _, department_id, _ = _resolve_routing(data)
+    candidates = _duplicate_candidates_for(data, department_id)
+    return jsonify({"duplicates": _candidates_to_json(candidates, user)})
+
+
+@bp.post("")
+@role_required("student", "faculty")
+def create_issue():
+    user = g.current_user
+    data = request.get_json(silent=True) or {}
+
+    _validate_report_fields(data)
+
+    photo_url = data.get("photo_url") or None
+    if photo_url and not is_valid_photo_url(photo_url):
+        raise ApiError("photo_url must be a URL returned by POST /api/uploads")
+
+    category, department_id, was_overridden = _resolve_routing(data)
+
+    # Duplicate check at submission time (report §Module 1). Enforced here,
+    # not just in the frontend: unless the reporter has explicitly seen the
+    # candidates and chosen to file anyway, a likely duplicate gets a 409
+    # carrying the candidates instead of a new row. Never auto-merged or
+    # silently dropped -- the human always decides.
+    candidates = _duplicate_candidates_for(data, department_id)
+    if candidates and not data.get("confirm_not_duplicate"):
+        raise ApiError(
+            "This looks like it may already be reported.",
+            409,
+            payload={"duplicates": _candidates_to_json(candidates, user)},
+        )
 
     issue = Issue(
         reporter_id=user["user_id"],
@@ -181,13 +295,27 @@ def create_issue():
         was_department_overridden=was_overridden,
         title=data["title"].strip(),
         description=data["description"].strip(),
-        photo_url=data.get("photo_url"),
+        photo_url=photo_url,
         building=data["building"].strip(),
         floor=str(data["floor"]).strip(),
         area_room=data["area_room"].strip(),
     )
     db_session.add(issue)
     db_session.flush()  # assigns issue.issue_id for the rows below
+
+    # Reporter saw these candidates and rejected them -- log each one as
+    # 'filed_as_new' so duplicate-detection precision (report §Evaluation)
+    # can be computed from duplicate_checks.
+    for matched_issue, score in candidates:
+        db_session.add(
+            DuplicateCheck(
+                new_report_description=issue.description,
+                matched_issue_id=matched_issue.issue_id,
+                submitted_by=user["user_id"],
+                similarity_score=score,
+                decision=DuplicateDecision.filed_as_new,
+            )
+        )
 
     db_session.add(
         StatusHistory(
@@ -303,6 +431,27 @@ def upvote(issue_id):
         db_session.rollback()
         raise ApiError("already upvoted", 409)
     db_session.refresh(issue)
+
+    # Upvote came from the duplicate prompt ("this is already reported --
+    # upvote it instead"): log the reporter's decision. The score is
+    # recomputed server-side from the would-be report rather than trusted
+    # from the client.
+    duplicate_of = (request.get_json(silent=True) or {}).get("duplicate_of")
+    if isinstance(duplicate_of, dict) and str(duplicate_of.get("description") or "").strip():
+        db_session.add(
+            DuplicateCheck(
+                new_report_description=str(duplicate_of["description"]).strip(),
+                matched_issue_id=issue.issue_id,
+                submitted_by=user["user_id"],
+                similarity_score=similarity_to_issue(
+                    issue,
+                    title=str(duplicate_of.get("title") or ""),
+                    description=str(duplicate_of["description"]),
+                    area_room=str(duplicate_of.get("area_room") or ""),
+                ),
+                decision=DuplicateDecision.upvoted,
+            )
+        )
 
     if (
         issue.priority == IssuePriority.normal

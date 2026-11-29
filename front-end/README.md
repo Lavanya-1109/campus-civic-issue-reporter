@@ -6,27 +6,22 @@ in that project's zip).
 
 ## Running it
 
-1. **Start the backend first** — see `backend/README.md`. It needs to be
-   reachable at `http://localhost:5000` (or update `API_BASE` in both
-   `assets/api.js` and `react/src/main.jsx` if you run it elsewhere).
+The Flask backend serves this whole folder as well as the API, so there's
+one URL and nothing to configure here:
 
-2. **Serve this whole `front-end/` folder as one static site** — the
-   pages fetch each other and the API by relative/absolute URL, which
-   needs `http://`, not `file://`. From inside `front-end/`:
+```bash
+cd front-end/react && npm ci && npm run build   # login page -> react/dist/
+cd ../../backend && python run.py               # see backend/README.md
+```
 
-   ```bash
-   python3 -m http.server 8080
-   # or: npx serve .
-   ```
+Open **http://localhost:5000** (it redirects to the login page). Sign up
+as a student or faculty member, or use a seeded account after setting its
+password (`flask --app run set-password ...`, see backend/README.md).
 
-   Then open `http://localhost:8080/react/dist/index.html` — that's the
-   login page, and the one true entry point now (see "Two login
-   implementations" below).
-
-3. Sign up as a student or faculty member (administrator/super-admin
-   accounts are seeded directly in the database — see
-   `database/sql/seed.sql` — not self-service), and you'll land on the
-   matching dashboard automatically.
+API calls use relative `/api/...` paths (`API_BASE` in `assets/api.js` is
+empty = same origin). Only if you serve these pages from a different
+origin, set `window.CIR_API_BASE = 'http://localhost:5000'` before
+`assets/api.js` loads.
 
 ## If you edit the React login app
 

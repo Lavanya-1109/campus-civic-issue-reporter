@@ -1,15 +1,23 @@
 document.addEventListener('DOMContentLoaded', async () => {
-  // Anyone logged in can view Reports -- role-specific behavior (upvote
-  // button vs. status dropdown, submission form visibility) is decided
-  // inside initUnivPulsePage/initIssuesFeed based on the real role.
+  // Campus-wide feed, open to every role. Role-specific behavior (upvote
+  // button vs. status dropdown) is decided inside initIssuesFeed. Filing a
+  // report lives on the student/faculty dashboard -- this page is for
+  // browsing and endorsing.
+  const listEl = document.getElementById('issues-feed-list');
+  const countEl = document.getElementById('feed-count');
+  if (listEl && countEl) {
+    listEl.addEventListener('univpulse:feed-loaded', (event) => {
+      const n = event.detail.issues.length;
+      countEl.textContent = `${n} report${n === 1 ? '' : 's'}`;
+    });
+  }
+
   const auth = await initUnivPulsePage(['student', 'faculty', 'administrator', 'super_admin']);
   if (!auth) return;
 
-  // Only student/faculty report issues (README: roles table) -- admins
-  // land on this page too via the "Reports" nav link, but shouldn't see
-  // a submission form.
-  const panel = document.getElementById('report-panel');
-  if (panel) {
-    panel.classList.toggle('hidden', !['student', 'faculty'].includes(auth.user.role));
+  const cta = document.getElementById('report-cta');
+  if (cta && ['student', 'faculty'].includes(auth.user.role)) {
+    cta.classList.remove('hidden');
+    cta.classList.add('inline-flex');
   }
 });

@@ -1,0 +1,74 @@
+/* Civic Issue Reporter -- base styles shared by every page.
+   Utility styling comes from Tailwind (see tailwind.config.js); this file
+   only holds what utilities can't express: the hero gradient, icon font
+   settings, focus rings and a couple of keyframes. */
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; min-width: 320px; }
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 450, 'GRAD' 0, 'opsz' 24;
+  display: inline-block;
+  line-height: 1;
+  vertical-align: middle;
+  user-select: none;
+}
+.icon-fill { font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24; }
+
+:where(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #c8102e;
+  outline-offset: 2px;
+}
+
+/* Brand surface: campus red, with only a gentle light-to-dark shift so a
+   large hero doesn't read as a flat block. No extra hues, no patterns. */
+.brand-gradient { background: #c8102e; }
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(160deg, #c8102e 0%, #a50d26 100%);
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(40rem 22rem at 100% 0%, rgb(255 255 255 / 0.10), transparent 60%);
+}
+
+/* Big numbers in brand red (kept as a class so pages don't hardcode it). */
+.text-gradient { color: #c8102e; }
+
+/* Hero form controls: white text on glass. */
+.glass-select {
+  background-color: rgb(255 255 255 / 0.14);
+  border: 1px solid rgb(255 255 255 / 0.28);
+  color: #fff;
+}
+.glass-select option { color: #0f172a; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.animate-spin { animation: spin 1s linear infinite; }
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.rise-in { animation: rise-in 0.28s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .rise-in, .animate-spin { animation: none; }
+  * { transition: none !important; }
+}
+
+/* The forms plugin paints a grey chevron; on the gradient it needs to be white. */
+.glass-select {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%23ffffff' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.6' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+  background-position: right 0.6rem center;
+  background-repeat: no-repeat;
+  background-size: 1.25em 1.25em;
+}

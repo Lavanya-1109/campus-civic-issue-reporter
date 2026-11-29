@@ -1,42 +1,70 @@
+// Design tokens for every Civic Issue Reporter page. Must be loaded AFTER
+// the Tailwind CDN script (it assigns to the global `tailwind` that script
+// defines) -- loading it first throws "tailwind is not defined" and the
+// whole theme silently falls back to Tailwind defaults.
 tailwind.config = {
   darkMode: 'class',
   theme: {
     extend: {
       colors: {
-        primary: '#091426',
-        'primary-container': '#1e293b',
-        secondary: '#0058be',
-        'secondary-container': '#2170e4',
-        surface: '#faf8ff',
+        // Red + white: one campus red for brand and actions, neutral greys
+        // for everything else. No secondary hues.
+        primary: '#1c1917',
+        'primary-container': '#292524',
+        secondary: '#c8102e',
+        'secondary-container': '#a50d26',
+        'secondary-fixed': '#fdecee',
+        'secondary-fixed-dim': '#f5c2c9',
+        accent: '#a50d26',
+        'accent-soft': '#fdecee',
+        surface: '#fafafa',
         'surface-container-lowest': '#ffffff',
-        'surface-container-low': '#f2f3ff',
-        'surface-container': '#eaedff',
-        'surface-container-high': '#e2e7ff',
-        'surface-container-highest': '#dae2fd',
-        'surface-variant': '#dae2fd',
-        'secondary-fixed': '#d8e2ff',
-        'secondary-fixed-dim': '#adc6ff',
+        'surface-container-low': '#f5f5f4',
+        'surface-container': '#efeeed',
+        'surface-container-high': '#e7e5e4',
+        'surface-container-highest': '#d6d3d1',
+        'surface-variant': '#e7e5e4',
         'on-primary': '#ffffff',
         'on-secondary': '#ffffff',
-        'on-secondary-fixed': '#001a42',
-        'on-surface': '#131b2e',
-        'on-surface-variant': '#45474c',
-        outline: '#75777d',
-        'outline-variant': '#c5c6cd',
-        error: '#ba1a1a',
-        'error-container': '#ffdad6'
+        'on-secondary-fixed': '#7f0a1d',
+        'on-surface': '#1c1917',
+        'on-surface-variant': '#57534e',
+        outline: '#78716c',
+        'outline-variant': '#e7e5e4',
+        error: '#b91c1c',
+        'error-container': '#fee2e2',
       },
-      borderRadius: { DEFAULT: '0.125rem', lg: '0.25rem', xl: '0.5rem', full: '0.75rem' },
-      fontFamily: { headline: ['Manrope'], body: ['Public Sans'], label: ['Public Sans'], code: ['Public Sans'] },
+      borderRadius: { DEFAULT: '0.5rem', lg: '0.875rem', xl: '1.25rem', '2xl': '1.75rem', full: '9999px' },
+      // Pages use font-<scale> alongside text-<scale> (e.g. "text-title-md
+      // font-title-md"), so every scale step needs a matching family here.
+      fontFamily: {
+        headline: ['Manrope', 'system-ui', 'sans-serif'],
+        body: ['"Public Sans"', 'system-ui', 'sans-serif'],
+        'display-sm': ['Manrope', 'system-ui', 'sans-serif'],
+        'headline-md': ['Manrope', 'system-ui', 'sans-serif'],
+        'headline-sm': ['Manrope', 'system-ui', 'sans-serif'],
+        'title-md': ['Manrope', 'system-ui', 'sans-serif'],
+        'body-md': ['"Public Sans"', 'system-ui', 'sans-serif'],
+        'body-sm': ['"Public Sans"', 'system-ui', 'sans-serif'],
+        'label-md': ['"Public Sans"', 'system-ui', 'sans-serif'],
+        'label-sm': ['"Public Sans"', 'system-ui', 'sans-serif'],
+        'code-sm': ['"Public Sans"', 'system-ui', 'sans-serif'],
+      },
       fontSize: {
-        'label-sm': ['0.6875rem', { lineHeight: '1rem' }],
+        'label-sm': ['0.6875rem', { lineHeight: '1rem', letterSpacing: '0.01em' }],
         'label-md': ['0.8125rem', { lineHeight: '1.125rem' }],
         'body-sm': ['0.8125rem', { lineHeight: '1.25rem' }],
         'body-md': ['0.9375rem', { lineHeight: '1.5rem' }],
-        'headline-sm': ['1.125rem', { lineHeight: '1.625rem' }],
-        'headline-md': ['1.5rem', { lineHeight: '2rem' }],
-        'title-md': ['1rem', { lineHeight: '1.5rem' }]
-      }
-    }
-  }
+        'title-md': ['1.0625rem', { lineHeight: '1.5rem', fontWeight: '700' }],
+        'headline-sm': ['1.1875rem', { lineHeight: '1.625rem', fontWeight: '700' }],
+        'headline-md': ['1.625rem', { lineHeight: '2.125rem', fontWeight: '800', letterSpacing: '-0.01em' }],
+        'display-sm': ['2.25rem', { lineHeight: '2.625rem', fontWeight: '800', letterSpacing: '-0.02em' }],
+      },
+      boxShadow: {
+        card: '0 1px 2px rgb(15 23 42 / 0.04), 0 6px 20px -6px rgb(28 25 23 / 0.08)',
+        lift: '0 2px 4px rgb(15 23 42 / 0.05), 0 18px 40px -12px rgb(200 16 46 / 0.22)',
+        hero: '0 20px 44px -24px rgb(165 13 38 / 0.45)',
+      },
+    },
+  },
 };
