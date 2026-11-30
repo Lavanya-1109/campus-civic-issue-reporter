@@ -83,10 +83,34 @@ nothing on the frontend is trusted for authorization.
 | `PATCH /api/issues/<id>/status` | administrator (own dept only), super_admin | `{status}`, one step at a time: `reported → ongoing → finished` |
 | `POST /api/issues/<id>/upvote` | student, faculty | optional body `{duplicate_of: {title, description, area_room}}` when upvoting from the duplicate prompt — logs an `upvoted` row to `duplicate_checks` (score recomputed server-side). One per user (DB-enforced, and a race that slips past the app-level check still gets a clean 409 from the DB's own unique constraint rather than a 500); crosses `escalation_threshold` → issue flips to `priority: high` and every super_admin gets a notification, all in one transaction |
 | `DELETE /api/issues/<id>/upvote` | student, faculty | removing an upvote never de-escalates `priority` back down |
-| `GET /api/notifications` | anyone authenticated | own notifications, unread first — meant to be polled, no websockets |
-| `PATCH /api/notifications/<id>/read` | anyone authenticated | must own the notification |
+| `GET /api/issues/<id>/history` | anyone authenticated | status timeline (`status_history`, oldest first) with who made each change; same visibility rule as `GET /api/issues/<id>` |
+| `GET /api/notifications` | anyone authenticated | `{notifications, unread_count}`, newest first. `?unread=true`, `?type=`, `?limit=` (default 30, max 100). Each item carries a small `issue` summary (title, status, priority, department) |
+| `GET /api/notifications/summary` | anyone authenticated | `{unread_count, latest_at}` — the cheap endpoint the frontend polls (no websockets); it fetches the list only when this changes |
+| `PATCH /api/notifications/<id>/read` · `/unread` | anyone authenticated | must own the notification (404 otherwise) |
+| `POST /api/notifications/read-all` | anyone authenticated | marks all of your notifications read |
+| `DELETE /api/notifications/<id>` | anyone authenticated | dismiss one |
+| `DELETE /api/notifications` | anyone authenticated | clear all of your *read* notifications |
 | `POST /api/uploads` | student, faculty | multipart `photo` field → `{url}`. PNG/JPEG/WEBP/HEIC up to 8 MB; the real type is checked from the file's magic bytes, not just its extension (413 if too large). Saves to local disk (`UPLOAD_FOLDER`) as a stand-in for Cloudinary/S3, which hasn't been decided yet — swapping it out later only touches `app/uploads/routes.py` |
 | `GET /api/uploads/<filename>` | public | serves a locally stored photo |
+
+## Notifications
+
+The report's four event types, generated in `app/notifications/service.py`
+inside the same transaction as the event that caused them:
+
+| Type | Sent to | When |
+|---|---|---|
+| `new_report` | the owning department's administrator(s) — or every super_admin if that department has no administrator yet | an issue is filed |
+| `status_change` | the reporter, plus everyone who upvoted the issue | `reported → ongoing → finished` |
+| `upvote_activity` | the reporter | someone upvotes their report (while an upvote notice is unread it's updated in place with the new count rather than stacking one per vote), or someone hit the duplicate prompt and upvoted it instead of filing a duplicate |
+| `escalation` | every super_admin, plus the owning department's administrator(s) and the reporter | the upvote count crosses the category's `escalation_threshold` |
+
+Nobody is notified about their own action (e.g. upvoting your own report).
+The UI (bell in the shared header, `assets/shared.js`) polls
+`/summary` every 15 s (60 s while the tab is hidden), shows toasts for new
+items, puts the unread count in the tab title, opens an issue detail view
+with its status timeline on click, and can optionally raise desktop
+alerts while the tab is in the background.
 
 ## Duplicate detection
 

@@ -72,3 +72,22 @@ body { margin: 0; min-width: 320px; }
   background-repeat: no-repeat;
   background-size: 1.25em 1.25em;
 }
+
+/* Notification toasts + the "here's the issue you clicked" card flash. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.toast-in { animation: toast-in 0.24s ease-out both; }
+.toast-out { opacity: 0; transform: translateY(6px); transition: opacity 0.2s, transform 0.2s; }
+
+@keyframes issue-highlight {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(200 16 46 / 0); }
+  20%, 60% { box-shadow: 0 0 0 4px rgb(200 16 46 / 0.55); }
+}
+.issue-highlight { animation: issue-highlight 2.4s ease-in-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-in, .issue-highlight { animation: none; }
+  .issue-highlight { outline: 3px solid #c8102e; outline-offset: 2px; }
+}

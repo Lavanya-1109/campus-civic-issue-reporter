@@ -1,4 +1,5 @@
 import re
+import uuid
 
 from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy.exc import IntegrityError
@@ -12,16 +13,19 @@ from app.db import (
     Issue,
     IssuePriority,
     IssueStatus,
-    Notification,
-    NotificationType,
     StatusHistory,
     Upvote,
     User,
-    UserRole,
     db_session,
 )
 from app.errors import ApiError
 from app.issues.duplicates import find_duplicate_candidates, similarity_to_issue
+from app.notifications.service import (
+    notify_escalation,
+    notify_new_report,
+    notify_status_change,
+    notify_upvote,
+)
 
 bp = Blueprint("issues", __name__, url_prefix="/api/issues")
 
@@ -77,12 +81,6 @@ def scoped_department_id(user, requested_department_id):
     return requested_department_id
 
 
-def notify(user_id, issue_id, ntype: NotificationType, message: str):
-    db_session.add(
-        Notification(user_id=user_id, issue_id=issue_id, type=ntype, message=message)
-    )
-
-
 @bp.get("")
 def list_issues():
     user = load_current_user()
@@ -131,23 +129,57 @@ def list_issues():
     )
 
 
-@bp.get("/<issue_id>")
-def get_issue(issue_id):
-    user = load_current_user()
-    issue = db_session.get(Issue, issue_id)
+def _get_visible_issue(user, issue_id) -> Issue:
+    try:
+        issue_uuid = uuid.UUID(str(issue_id))
+    except ValueError:
+        raise ApiError("issue not found", 404)
+    issue = db_session.get(Issue, issue_uuid)
     if issue is None:
         raise ApiError("issue not found", 404)
-
     if user["role"] == "administrator" and str(issue.department_id) != str(
         user["department_id"]
     ):
         raise ApiError("issue not found", 404)  # don't reveal other depts' issues exist
+    return issue
+
+
+@bp.get("/<issue_id>")
+def get_issue(issue_id):
+    user = load_current_user()
+    issue = _get_visible_issue(user, issue_id)
 
     upvoted_by_me = (
         user["role"] in ("student", "faculty")
         and db_session.get(Upvote, (issue.issue_id, user["user_id"])) is not None
     )
     return jsonify(issue_to_dict(issue, upvoted_by_me=upvoted_by_me))
+
+
+@bp.get("/<issue_id>/history")
+def get_issue_history(issue_id):
+    """Status timeline for one issue (status_history rows, oldest first),
+    shown in the issue detail view opened from a notification."""
+    user = load_current_user()
+    issue = _get_visible_issue(user, issue_id)
+    rows = (
+        db_session.query(StatusHistory, User.name, User.role)
+        .join(User, User.user_id == StatusHistory.changed_by)
+        .filter(StatusHistory.issue_id == issue.issue_id)
+        .order_by(StatusHistory.changed_at.asc())
+        .all()
+    )
+    return jsonify(
+        [
+            {
+                "old_status": h.old_status.value if h.old_status else None,
+                "new_status": h.new_status.value,
+                "changed_at": h.changed_at.isoformat(),
+                "changed_by": {"name": name, "role": role.value},
+            }
+            for h, name, role in rows
+        ]
+    )
 
 
 REPORT_REQUIRED_FIELDS = ["category_id", "title", "description", "building", "floor", "area_room"]
@@ -327,18 +359,7 @@ def create_issue():
     )
 
     # Let the routed department's admin(s) know a new report landed.
-    admins = (
-        db_session.query(User)
-        .filter(User.role == UserRole.administrator, User.department_id == department_id)
-        .all()
-    )
-    for admin in admins:
-        notify(
-            admin.user_id,
-            issue.issue_id,
-            NotificationType.new_report,
-            f'A new {category.name} issue was reported: "{issue.title}".',
-        )
+    notify_new_report(issue, actor_id=user["user_id"])
 
     db_session.commit()
     return jsonify(issue_to_dict(issue)), 201
@@ -390,13 +411,7 @@ def update_status(issue_id):
             changed_by=user["user_id"],
         )
     )
-    notify(
-        issue.reporter_id,
-        issue.issue_id,
-        NotificationType.status_change,
-        f'Your report "{issue.title}" moved from '
-        f"{old_status.value.capitalize()} to {new_status.value.capitalize()}.",
-    )
+    notify_status_change(issue, old_status, new_status, actor_id=user["user_id"])
 
     db_session.commit()
     return jsonify(issue_to_dict(issue))
@@ -437,7 +452,10 @@ def upvote(issue_id):
     # recomputed server-side from the would-be report rather than trusted
     # from the client.
     duplicate_of = (request.get_json(silent=True) or {}).get("duplicate_of")
-    if isinstance(duplicate_of, dict) and str(duplicate_of.get("description") or "").strip():
+    from_duplicate = isinstance(duplicate_of, dict) and bool(
+        str(duplicate_of.get("description") or "").strip()
+    )
+    if from_duplicate:
         db_session.add(
             DuplicateCheck(
                 new_report_description=str(duplicate_of["description"]).strip(),
@@ -458,23 +476,9 @@ def upvote(issue_id):
         and issue.upvote_count >= issue.category.escalation_threshold
     ):
         issue.priority = IssuePriority.high
-        super_admins = db_session.query(User).filter(User.role == UserRole.super_admin).all()
-        for admin in super_admins:
-            notify(
-                admin.user_id,
-                issue.issue_id,
-                NotificationType.escalation,
-                f'Issue "{issue.title}" ({issue.department.name}) crossed its '
-                f"escalation threshold and is now High Priority.",
-            )
+        notify_escalation(issue, actor_id=user["user_id"])
 
-    notify(
-        issue.reporter_id,
-        issue.issue_id,
-        NotificationType.upvote_activity,
-        f'Your report "{issue.title}" just received its {issue.upvote_count} upvote'
-        + ("s." if issue.upvote_count != 1 else "."),
-    )
+    notify_upvote(issue, actor_id=user["user_id"], from_duplicate=from_duplicate)
 
     db_session.commit()
     return jsonify(issue_to_dict(issue, upvoted_by_me=True)), 201

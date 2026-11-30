@@ -988,69 +988,667 @@ function wireAccountMenu(user) {
   });
 }
 
-function wireNotifications() {
+// --- Notifications ------------------------------------------------------------
+// The report's "closed feedback loop": four event types (status change,
+// upvote/duplicate activity, new report, escalation) delivered by polling,
+// not WebSockets. The client polls the tiny GET /api/notifications/summary
+// and only fetches the list when something changed or the panel is open.
+// Polling slows down while the tab is hidden and resumes instantly when it
+// comes back; other open tabs are told about read/clear actions so badges
+// stay in sync.
+
+const NOTIF_POLL_VISIBLE_MS = 15000;
+const NOTIF_POLL_HIDDEN_MS = 60000;
+const NOTIF_DESKTOP_PREF_KEY = 'univpulse_desktop_alerts';
+
+function notificationVisual(n) {
+  if (n.type === 'status_change') {
+    const done = n.issue && n.issue.status === 'finished' && /resolved|Finished/.test(n.message);
+    return done
+      ? { icon: 'task_alt', label: 'Resolved', fg: '#065F46', bg: '#ECFDF5' }
+      : { icon: 'sync_alt', label: 'Status update', fg: '#92400E', bg: '#FFFBEB' };
+  }
+  if (n.type === 'upvote_activity') {
+    return /^Someone else reported/.test(n.message)
+      ? { icon: 'content_copy', label: 'Duplicate', fg: '#5B21B6', bg: '#F5F3FF' }
+      : { icon: 'thumb_up', label: 'Upvotes', fg: '#1D4ED8', bg: '#EFF6FF' };
+  }
+  if (n.type === 'new_report') return { icon: 'add_alert', label: 'New report', fg: '#9F1239', bg: '#FFF1F2' };
+  if (n.type === 'escalation') return { icon: 'local_fire_department', label: 'Escalation', fg: '#FFFFFF', bg: '#DC2626' };
+  return { icon: 'notifications', label: 'Update', fg: '#334155', bg: '#F1F5F9' };
+}
+
+function readPref(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writePref(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode etc. -- the preference just won't stick */
+  }
+}
+
+// Small transient messages (bottom-right on desktop, bottom on phones).
+function toastContainer() {
+  let el = document.getElementById('univpulse-toasts');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'univpulse-toasts';
+    el.setAttribute('aria-live', 'polite');
+    el.className = 'fixed z-[70] bottom-4 right-4 left-4 sm:left-auto flex flex-col gap-2 items-stretch sm:items-end pointer-events-none';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function showToast({ icon = 'notifications', iconFg = '#c8102e', iconBg = '#FFF1F2', title, body, onClick, timeout = 7000 }) {
+  const toast = document.createElement('div');
+  toast.className =
+    'toast-in pointer-events-auto w-full sm:w-96 bg-white border border-outline-variant rounded-xl shadow-lift p-3 flex gap-3 items-start text-body-sm font-body-sm';
+  toast.innerHTML = `
+    <span class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center" style="background:${iconBg};color:${iconFg}">
+      <span class="material-symbols-outlined icon-fill text-[20px]">${icon}</span>
+    </span>
+    <button type="button" data-toast-open class="flex-1 min-w-0 text-left">
+      ${title ? `<span class="block font-semibold text-primary">${escapeHtml(title)}</span>` : ''}
+      <span class="block text-on-surface-variant line-clamp-3">${escapeHtml(body)}</span>
+    </button>
+    <button type="button" data-toast-close aria-label="Dismiss" class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-outline hover:bg-surface-container">
+      <span class="material-symbols-outlined text-[18px]">close</span>
+    </button>`;
+  const remove = () => {
+    toast.classList.add('toast-out');
+    setTimeout(() => toast.remove(), 200);
+  };
+  toast.querySelector('[data-toast-close]').addEventListener('click', remove);
+  toast.querySelector('[data-toast-open]').addEventListener('click', () => {
+    remove();
+    if (onClick) onClick();
+  });
+  let timer = setTimeout(remove, timeout);
+  toast.addEventListener('mouseenter', () => clearTimeout(timer));
+  toast.addEventListener('mouseleave', () => (timer = setTimeout(remove, 2500)));
+  const container = toastContainer();
+  container.appendChild(toast);
+  while (container.children.length > 3) container.firstElementChild.remove();
+}
+
+// Scrolls to and briefly highlights an issue card if it's in the current
+// page's feed. Returns false if the card isn't on this page.
+function highlightIssueCard(issueId) {
+  const card = document.querySelector(`[data-report-id="${CSS.escape(issueId)}"]`);
+  if (!card) return false;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.classList.remove('issue-highlight');
+  void card.offsetWidth; // restart the animation
+  card.classList.add('issue-highlight');
+  setTimeout(() => card.classList.remove('issue-highlight'), 2600);
+  return true;
+}
+
+// Issue detail dialog, opened from a notification (or a #issue=<id> link):
+// the issue itself plus its status timeline, with the one action that
+// matters to the viewer -- admins can advance the status right here.
+async function openIssueDetail(issueId) {
+  const auth = getAuth();
+  const user = auth && auth.user;
+  if (!user) return;
+  document.getElementById('issue-detail-dialog')?.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'issue-detail-dialog';
+  overlay.className = 'fixed inset-0 z-[60] bg-black/50 flex items-end sm:items-center justify-center sm:p-4';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'issue-detail-title');
+  overlay.innerHTML = `
+    <div class="rise-in bg-surface-container-lowest w-full sm:max-w-lg max-h-[92vh] rounded-t-2xl sm:rounded-2xl shadow-xl flex flex-col overflow-hidden">
+      <div class="flex items-center justify-center gap-2 py-16 text-on-surface-variant">
+        <span class="material-symbols-outlined text-[22px] text-secondary animate-spin">progress_activity</span>Loading issue&hellip;
+      </div>
+    </div>`;
+  const opener = document.activeElement;
+  function close() {
+    document.removeEventListener('keydown', onKey);
+    overlay.remove();
+    if (opener && opener.focus) opener.focus();
+  }
+  function onKey(event) {
+    if (event.key === 'Escape') close();
+  }
+  document.addEventListener('keydown', onKey);
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay || event.target.closest('[data-detail-close]')) close();
+  });
+  document.body.appendChild(overlay);
+  const sheet = overlay.firstElementChild;
+
+  let issue;
+  let statusRows = [];
+  try {
+    [issue, statusRows] = await Promise.all([
+      apiFetch(`/api/issues/${encodeURIComponent(issueId)}`),
+      apiFetch(`/api/issues/${encodeURIComponent(issueId)}/history`).catch(() => []),
+    ]);
+  } catch (err) {
+    sheet.innerHTML = `
+      <div class="p-6 text-center">
+        <span class="material-symbols-outlined text-[40px] text-outline">search_off</span>
+        <p class="mt-2 font-semibold text-primary">This issue isn't available</p>
+        <p class="text-body-sm text-on-surface-variant mt-1">${escapeHtml(err.status === 404 ? 'It may have been removed, or it is outside your department.' : err.message)}</p>
+        <button type="button" data-detail-close class="mt-4 px-4 py-2 rounded-full bg-primary text-on-primary text-label-md font-label-md">Close</button>
+      </div>`;
+    return;
+  }
+
+  const isAdmin = user.role === 'administrator' || user.role === 'super_admin';
+  const visual = categoryVisual(issue.category.name);
+  const photoSrc = issue.photo_url ? escapeHtml(photoUrl(issue.photo_url)) : '';
+  const reachedAt = {};
+  statusRows.forEach((h) => (reachedAt[h.new_status] = h));
+  const currentIndex = STATUS_ORDER.indexOf(issue.status);
+  const timeline = STATUS_ORDER.map((status, index) => {
+    const meta = STATUS_META[status];
+    const h = reachedAt[status];
+    const reached = index <= currentIndex;
+    const when = h ? new Date(h.changed_at) : status === 'reported' ? new Date(issue.created_at) : null;
+    return `
+      <li class="relative flex gap-3 pb-4 last:pb-0">
+        ${index < STATUS_ORDER.length - 1 ? `<span class="absolute left-[11px] top-6 bottom-0 w-0.5" style="background:${index < currentIndex ? meta.dot : '#E2E8F0'}"></span>` : ''}
+        <span class="relative w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${reached ? '' : 'border-2 border-outline-variant bg-white'}" style="${reached ? `background:${meta.dot}` : ''}">
+          ${reached ? '<span class="material-symbols-outlined text-white text-[14px]">check</span>' : ''}
+        </span>
+        <div class="min-w-0">
+          <p class="font-semibold ${reached ? 'text-primary' : 'text-outline'}">${meta.label}</p>
+          <p class="text-label-sm text-outline">${
+            when
+              ? `${when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}${h && h.changed_by ? ` &middot; ${escapeHtml(h.changed_by.name)}` : ''}`
+              : 'Not yet'
+          }</p>
+        </div>
+      </li>`;
+  }).join('');
+
+  const advance =
+    isAdmin && issue.next_status
+      ? `<button type="button" data-detail-advance="${issue.next_status}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-secondary text-white text-label-md font-label-md font-semibold hover:opacity-90 transition-opacity">
+           <span class="material-symbols-outlined text-[18px]">arrow_forward</span>Move to ${STATUS_META[issue.next_status].label}
+         </button>`
+      : '';
+  const onThisPage = !!document.querySelector(`[data-report-id="${CSS.escape(issue.id)}"]`);
+  const locate = onThisPage
+    ? `<button type="button" data-detail-locate class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-outline-variant text-label-md font-label-md font-semibold text-on-surface hover:bg-surface-container">
+         <span class="material-symbols-outlined text-[18px]">my_location</span>Show in feed
+       </button>`
+    : `<a href="../reports/reports.html#issue=${encodeURIComponent(issue.id)}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-outline-variant text-label-md font-label-md font-semibold text-on-surface hover:bg-surface-container">
+         <span class="material-symbols-outlined text-[18px]">open_in_new</span>Open in Reports
+       </a>`;
+
+  sheet.innerHTML = `
+    <div class="relative h-40 sm:h-48 shrink-0 overflow-hidden">
+      ${
+        photoSrc
+          ? `<img src="${photoSrc}" alt="Photo of: ${escapeHtml(issue.title)}" class="w-full h-full object-cover">`
+          : `<div class="w-full h-full bg-gradient-to-br ${visual.gradient} flex items-center justify-center"><span class="material-symbols-outlined icon-fill text-[64px] ${visual.ink} opacity-80">${visual.icon}</span></div>`
+      }
+      <div class="absolute top-3 left-3 flex gap-1.5 flex-wrap">
+        ${statusPill(issue.status, 'bg-white/95 shadow-sm')}
+        ${issue.priority === 'high' ? '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-label-sm font-bold bg-red-600 text-white"><span class="material-symbols-outlined icon-fill text-[14px]">local_fire_department</span>High Priority</span>' : ''}
+      </div>
+      <button type="button" data-detail-close aria-label="Close" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/45 text-white flex items-center justify-center backdrop-blur-sm hover:bg-black/60">
+        <span class="material-symbols-outlined text-[20px]">close</span>
+      </button>
+    </div>
+    <div class="p-5 overflow-y-auto">
+      <p class="text-label-sm font-semibold uppercase tracking-wider ${visual.ink}">${escapeHtml(issue.category.name)} <span class="text-outline-variant">&bull;</span> <span class="text-outline normal-case tracking-normal font-medium">${escapeHtml(issue.department.name)}</span></p>
+      <h2 id="issue-detail-title" class="text-headline-sm font-headline-sm text-primary mt-1 leading-snug">${escapeHtml(issue.title)}</h2>
+      <p class="text-body-sm text-on-surface-variant mt-2 leading-relaxed whitespace-pre-line">${escapeHtml(issue.description)}</p>
+      <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-body-sm">
+        <p class="flex items-start gap-1.5 text-on-surface-variant"><span class="material-symbols-outlined text-[18px] text-secondary">location_on</span><span>${escapeHtml(issue.building)} &middot; Floor ${escapeHtml(issue.floor)} &middot; ${escapeHtml(issue.area_room)}</span></p>
+        <p class="flex items-center gap-1.5 text-on-surface-variant"><span class="material-symbols-outlined text-[18px] text-secondary">thumb_up</span>${issue.upvote_count} upvote${issue.upvote_count === 1 ? '' : 's'} &middot; by ${escapeHtml(issue.reporter.name)}</p>
+      </div>
+      <h3 class="mt-5 mb-3 text-label-sm font-semibold uppercase tracking-wider text-outline">Progress</h3>
+      <ol class="text-body-sm">${timeline}</ol>
+      <p data-detail-error class="hidden mt-3 text-body-sm text-error"></p>
+    </div>
+    <div class="p-4 border-t border-outline-variant flex flex-wrap justify-end gap-2">${locate}${advance}</div>`;
+
+  sheet.querySelector('[data-detail-locate]')?.addEventListener('click', () => {
+    close();
+    highlightIssueCard(issue.id);
+  });
+  sheet.querySelector('[data-detail-advance]')?.addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    btn.disabled = true;
+    try {
+      await apiFetch(`/api/issues/${issue.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: btn.dataset.detailAdvance }),
+      });
+      await document.getElementById('issues-feed-list')?._univpulseRender?.();
+      openIssueDetail(issue.id); // re-render with the new timeline
+    } catch (err) {
+      const errEl = sheet.querySelector('[data-detail-error]');
+      errEl.textContent = err.message;
+      errEl.classList.remove('hidden');
+      btn.disabled = false;
+    }
+  });
+  sheet.querySelector('[data-detail-close]')?.focus();
+}
+
+// Opens/highlights the issue named in a #issue=<id> link (e.g. from the
+// "Open in Reports" button or a desktop alert). Called after the feed loads.
+function handleIssueHash() {
+  const match = /^#issue=([0-9a-f-]{36})$/i.exec(window.location.hash);
+  if (!match) return;
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  if (!highlightIssueCard(match[1])) openIssueDetail(match[1]);
+}
+
+function wireNotifications(user) {
   const bellBtn = document.querySelector('[title="Notifications"]');
   if (!bellBtn) return;
 
-  bellBtn.style.position = 'relative';
+  const state = {
+    items: [],
+    unread: 0,
+    latestAt: undefined, // undefined = never polled; null = no notifications
+    filter: 'all',
+    loaded: false,
+    seenIds: new Set(),
+    timer: null,
+  };
+  const baseTitle = document.title.replace(/^\(\d+\+?\)\s*/, '');
+  const channel = 'BroadcastChannel' in window ? new BroadcastChannel('univpulse-notifications') : null;
+
+  bellBtn.setAttribute('aria-haspopup', 'dialog');
+  bellBtn.setAttribute('aria-expanded', 'false');
   const badge = document.createElement('span');
   badge.className =
-    'hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-error text-white text-[10px] font-bold flex items-center justify-center';
+    'hidden absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-error text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white';
   bellBtn.appendChild(badge);
+  const bellIcon = bellBtn.querySelector('.material-symbols-outlined');
 
   const panel = document.createElement('div');
   panel.className =
-    'hidden absolute right-4 top-[4.25rem] z-50 w-80 max-h-96 overflow-y-auto bg-surface-container-lowest border border-outline-variant rounded-xl shadow-lift p-2 text-body-sm font-body-sm rise-in';
+    'hidden absolute right-2 sm:right-4 top-[4.25rem] z-50 bg-surface-container-lowest border border-outline-variant rounded-2xl shadow-lift text-body-sm font-body-sm rise-in flex-col overflow-hidden';
+  panel.style.width = 'min(26rem, calc(100vw - 1rem))';
+  panel.style.maxHeight = 'min(36rem, calc(100vh - 5.5rem))';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Notifications');
+  panel.innerHTML = `
+    <div class="px-4 pt-4 pb-2 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <h2 class="font-headline font-bold text-primary text-[1.05rem]">Notifications</h2>
+        <span data-notif-count class="hidden px-2 py-0.5 rounded-full bg-secondary text-white text-label-sm font-bold"></span>
+      </div>
+      <button type="button" data-notif-readall class="px-2.5 py-1 rounded-full text-label-md font-label-md font-semibold text-secondary hover:bg-secondary-fixed disabled:opacity-40 disabled:hover:bg-transparent">Mark all read</button>
+    </div>
+    <div class="px-4 pb-2 flex gap-1.5" role="tablist">
+      <button type="button" role="tab" data-notif-filter="all" class="px-3 py-1 rounded-full text-label-md font-label-md font-semibold">All</button>
+      <button type="button" role="tab" data-notif-filter="unread" class="px-3 py-1 rounded-full text-label-md font-label-md font-semibold">Unread</button>
+    </div>
+    <div data-notif-list class="flex-1 overflow-y-auto overscroll-contain border-t border-outline-variant"></div>
+    <div class="px-3 py-2 border-t border-outline-variant flex items-center justify-between gap-2 bg-surface-container-low">
+      <button type="button" data-notif-desktop class="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-container"></button>
+      <button type="button" data-notif-clear class="px-2 py-1 rounded-full text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-container">Clear read</button>
+    </div>`;
   bellBtn.insertAdjacentElement('afterend', panel);
 
-  async function refresh() {
-    let notifications = [];
+  const listEl = panel.querySelector('[data-notif-list]');
+  const countEl = panel.querySelector('[data-notif-count]');
+  const readAllBtn = panel.querySelector('[data-notif-readall]');
+  const desktopBtn = panel.querySelector('[data-notif-desktop]');
+  const isOpen = () => !panel.classList.contains('hidden');
+
+  function desktopEnabled() {
+    return 'Notification' in window && window.Notification.permission === 'granted' && readPref(NOTIF_DESKTOP_PREF_KEY) === 'on';
+  }
+
+  function renderDesktopToggle() {
+    if (!('Notification' in window)) {
+      desktopBtn.classList.add('invisible');
+      return;
+    }
+    const denied = window.Notification.permission === 'denied';
+    const on = desktopEnabled();
+    desktopBtn.disabled = denied;
+    desktopBtn.title = denied ? 'Desktop alerts are blocked in your browser settings' : '';
+    desktopBtn.innerHTML = `<span class="material-symbols-outlined text-[16px] ${on ? 'icon-fill text-secondary' : ''}">${on ? 'notifications_active' : 'notifications_off'}</span>Desktop alerts: ${denied ? 'blocked' : on ? 'on' : 'off'}`;
+  }
+
+  function renderBadge() {
+    const n = state.unread;
+    badge.textContent = n > 99 ? '99+' : String(n);
+    badge.classList.toggle('hidden', n === 0);
+    bellBtn.setAttribute('aria-label', n ? `Notifications, ${n} unread` : 'Notifications');
+    if (bellIcon) bellIcon.classList.toggle('icon-fill', n > 0);
+    countEl.textContent = `${n} new`;
+    countEl.classList.toggle('hidden', n === 0);
+    readAllBtn.disabled = n === 0;
+    document.title = n ? `(${n > 99 ? '99+' : n}) ${baseTitle}` : baseTitle;
+  }
+
+  function dayLabel(iso) {
+    const d = new Date(iso);
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    return 'Earlier';
+  }
+
+  function renderItem(n) {
+    const v = notificationVisual(n);
+    const issueMeta = n.issue
+      ? `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${STATUS_META[n.issue.status].dot}"></span>${STATUS_META[n.issue.status].label}</span>`
+      : '';
+    return `
+      <div data-notif-row="${n.id}" class="group relative flex gap-3 px-4 py-3 border-b border-outline-variant/60 last:border-b-0 transition-colors ${n.read_status ? 'hover:bg-surface-container-low' : 'bg-secondary-fixed/40 hover:bg-secondary-fixed/60'}">
+        <span class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center" style="background:${v.bg};color:${v.fg}">
+          <span class="material-symbols-outlined icon-fill text-[19px]">${v.icon}</span>
+        </span>
+        <button type="button" data-notif-open class="flex-1 min-w-0 text-left">
+          <span class="block text-on-surface leading-snug ${n.read_status ? '' : 'font-semibold'}">${escapeHtml(n.message)}</span>
+          <span class="mt-1 flex items-center gap-2 flex-wrap text-label-sm text-outline">
+            <span class="font-semibold" style="color:${v.fg === '#FFFFFF' ? v.bg : v.fg}">${v.label}</span>
+            <span>&middot;</span><span title="${escapeHtml(new Date(n.created_at).toLocaleString())}">${timeAgo(n.created_at)}</span>
+            ${issueMeta ? `<span>&middot;</span>${issueMeta}` : ''}
+          </span>
+        </button>
+        <div class="flex flex-col items-center gap-1 shrink-0">
+          ${n.read_status ? '<span class="w-2 h-2 mt-1"></span>' : '<span class="w-2 h-2 mt-1 rounded-full bg-secondary" aria-label="Unread"></span>'}
+          <div class="flex flex-col sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+            <button type="button" data-notif-toggle title="${n.read_status ? 'Mark as unread' : 'Mark as read'}" aria-label="${n.read_status ? 'Mark as unread' : 'Mark as read'}" class="w-7 h-7 rounded-full flex items-center justify-center text-outline hover:text-primary hover:bg-surface-container">
+              <span class="material-symbols-outlined text-[17px]">${n.read_status ? 'mark_email_unread' : 'drafts'}</span>
+            </button>
+            <button type="button" data-notif-delete title="Dismiss" aria-label="Dismiss" class="w-7 h-7 rounded-full flex items-center justify-center text-outline hover:text-error hover:bg-surface-container">
+              <span class="material-symbols-outlined text-[17px]">close</span>
+            </button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderList() {
+    panel.querySelectorAll('[data-notif-filter]').forEach((btn) => {
+      const active = btn.dataset.notifFilter === state.filter;
+      btn.setAttribute('aria-selected', String(active));
+      btn.className = `px-3 py-1 rounded-full text-label-md font-label-md font-semibold transition-colors ${
+        active ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:bg-surface-container'
+      }`;
+    });
+    if (!state.loaded) {
+      listEl.innerHTML = `<div class="flex items-center justify-center gap-2 py-12 text-on-surface-variant"><span class="material-symbols-outlined text-[20px] text-secondary animate-spin">progress_activity</span>Loading&hellip;</div>`;
+      return;
+    }
+    const items = state.filter === 'unread' ? state.items.filter((n) => !n.read_status) : state.items;
+    if (!items.length) {
+      const hint = {
+        student: 'You\'ll hear here when your reports change status, get upvotes, or are escalated.',
+        faculty: 'You\'ll hear here when your reports change status, get upvotes, or are escalated.',
+        administrator: 'New reports routed to your department and escalations will show up here.',
+        super_admin: 'Escalations across every department will show up here.',
+      }[user.role];
+      listEl.innerHTML = `
+        <div class="px-6 py-12 text-center">
+          <span class="material-symbols-outlined text-[40px] text-outline-variant">${state.filter === 'unread' ? 'mark_email_read' : 'notifications_none'}</span>
+          <p class="mt-2 font-semibold text-on-surface">${state.filter === 'unread' ? 'You\'re all caught up' : 'No notifications yet'}</p>
+          <p class="mt-1 text-on-surface-variant">${hint || ''}</p>
+        </div>`;
+      return;
+    }
+    let lastGroup = null;
+    listEl.innerHTML = items
+      .map((n) => {
+        const group = dayLabel(n.created_at);
+        const heading =
+          group !== lastGroup
+            ? `<p class="sticky top-0 z-10 px-4 py-1.5 bg-surface-container-lowest/95 backdrop-blur text-label-sm font-semibold uppercase tracking-wider text-outline border-b border-outline-variant/60">${group}</p>`
+            : '';
+        lastGroup = group;
+        return heading + renderItem(n);
+      })
+      .join('');
+  }
+
+  function announce(fresh) {
+    if (!fresh.length) return;
+    if (desktopEnabled() && document.hidden) {
+      fresh.slice(0, 3).forEach((n) => {
+        try {
+          const alert = new window.Notification(`Civic Issue Reporter · ${notificationVisual(n).label}`, {
+            body: n.message,
+            tag: n.id,
+          });
+          alert.onclick = () => {
+            window.focus();
+            alert.close();
+            if (n.issue_id) openFromNotification(n);
+          };
+        } catch {
+          /* some mobile browsers only allow alerts from a service worker */
+        }
+      });
+    }
+    if (fresh.length > 3) {
+      showToast({
+        title: `${fresh.length} new notifications`,
+        body: fresh[0].message,
+        onClick: () => openPanel(),
+      });
+      return;
+    }
+    fresh.forEach((n) => {
+      const v = notificationVisual(n);
+      showToast({
+        icon: v.icon,
+        iconFg: v.fg,
+        iconBg: v.bg,
+        title: v.label,
+        body: n.message,
+        onClick: () => openFromNotification(n),
+      });
+    });
+  }
+
+  async function loadList({ announceNew = false } = {}) {
+    let data;
     try {
-      notifications = await apiFetch('/api/notifications');
+      data = await apiFetch('/api/notifications?limit=50');
     } catch {
       return;
     }
-    const unread = notifications.filter((n) => !n.read_status).length;
-    badge.textContent = unread > 9 ? '9+' : String(unread);
-    badge.classList.toggle('hidden', unread === 0);
-
-    panel.innerHTML = notifications.length
-      ? notifications
-          .slice(0, 20)
-          .map(
-            (n) => `
-        <button type="button" data-notif-id="${n.id}" class="w-full text-left p-2 rounded hover:bg-surface-container flex gap-2 ${n.read_status ? 'opacity-60' : ''}">
-          <span class="material-symbols-outlined text-[16px] text-secondary mt-0.5">${n.read_status ? 'mark_email_read' : 'mark_email_unread'}</span>
-          <span class="flex-1">
-            <span class="block text-on-surface">${escapeHtml(n.message)}</span>
-            <span class="block text-label-sm text-outline mt-0.5">${timeAgo(n.created_at)}</span>
-          </span>
-        </button>`
-          )
-          .join('')
-      : `<p class="text-center text-outline py-6">No notifications yet.</p>`;
+    const fresh = state.loaded ? data.notifications.filter((n) => !n.read_status && !state.seenIds.has(n.id)) : [];
+    // A coalesced upvote notice keeps its id but gets a new message --
+    // treat a changed message on an unread row as new too.
+    if (state.loaded) {
+      const before = new Map(state.items.map((n) => [n.id, n.message]));
+      data.notifications.forEach((n) => {
+        if (!n.read_status && before.has(n.id) && before.get(n.id) !== n.message && !fresh.includes(n)) fresh.push(n);
+      });
+    }
+    state.items = data.notifications;
+    state.unread = data.unread_count;
+    state.loaded = true;
+    data.notifications.forEach((n) => state.seenIds.add(n.id));
+    if (data.notifications[0]) state.latestAt = state.latestAt ?? data.notifications[0].created_at;
+    renderBadge();
+    if (isOpen()) renderList();
+    if (announceNew) announce(fresh);
   }
 
-  bellBtn.addEventListener('click', async () => {
-    panel.classList.toggle('hidden');
-    if (!panel.classList.contains('hidden')) await refresh();
-  });
-  panel.addEventListener('click', async (event) => {
-    const item = event.target.closest('[data-notif-id]');
-    if (!item) return;
+  async function poll() {
+    clearTimeout(state.timer);
+    if (state.polling) return; // focus + visibilitychange often fire together
+    state.polling = true;
     try {
-      await apiFetch(`/api/notifications/${item.dataset.notifId}/read`, { method: 'PATCH' });
-      await refresh();
+      const summary = await apiFetch('/api/notifications/summary');
+      const changed = summary.latest_at !== state.latestAt || summary.unread_count !== state.unread;
+      const firstPoll = state.latestAt === undefined;
+      state.latestAt = summary.latest_at;
+      state.unread = summary.unread_count;
+      renderBadge();
+      if (firstPoll) {
+        await loadList();
+      } else if (changed) {
+        await loadList({ announceNew: true });
+      }
     } catch {
-      /* non-critical -- leave it unread rather than break the UI */
+      /* offline / server asleep (Render free tier) -- try again next tick */
+    } finally {
+      state.polling = false;
+    }
+    state.timer = setTimeout(poll, document.hidden ? NOTIF_POLL_HIDDEN_MS : NOTIF_POLL_VISIBLE_MS);
+  }
+
+  function broadcast() {
+    try {
+      channel?.postMessage('changed');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function openPanel() {
+    panel.classList.remove('hidden');
+    panel.classList.add('flex');
+    bellBtn.setAttribute('aria-expanded', 'true');
+    renderList();
+    renderDesktopToggle();
+    loadList();
+  }
+  function closePanel() {
+    panel.classList.add('hidden');
+    panel.classList.remove('flex');
+    bellBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  async function setRead(n, read) {
+    if (n.read_status === read) return;
+    n.read_status = read;
+    state.unread = Math.max(0, state.unread + (read ? -1 : 1));
+    renderBadge();
+    if (isOpen()) renderList();
+    try {
+      await apiFetch(`/api/notifications/${n.id}/${read ? 'read' : 'unread'}`, { method: 'PATCH' });
+      broadcast();
+    } catch {
+      await loadList(); // put the UI back in line with the server
+    }
+  }
+
+  function openFromNotification(n) {
+    setRead(n, true);
+    closePanel();
+    if (n.issue_id) openIssueDetail(n.issue_id);
+  }
+
+  bellBtn.addEventListener('click', () => (isOpen() ? closePanel() : openPanel()));
+
+  panel.addEventListener('click', async (event) => {
+    const filterBtn = event.target.closest('[data-notif-filter]');
+    if (filterBtn) {
+      state.filter = filterBtn.dataset.notifFilter;
+      renderList();
+      return;
+    }
+    if (event.target.closest('[data-notif-readall]')) {
+      state.items.forEach((n) => (n.read_status = true));
+      state.unread = 0;
+      renderBadge();
+      renderList();
+      try {
+        await apiFetch('/api/notifications/read-all', { method: 'POST' });
+        broadcast();
+      } catch {
+        await loadList();
+      }
+      return;
+    }
+    if (event.target.closest('[data-notif-clear]')) {
+      state.items = state.items.filter((n) => !n.read_status);
+      renderList();
+      try {
+        await apiFetch('/api/notifications', { method: 'DELETE' });
+        broadcast();
+      } catch {
+        await loadList();
+      }
+      return;
+    }
+    if (event.target.closest('[data-notif-desktop]')) {
+      if (!('Notification' in window)) return;
+      if (desktopEnabled()) {
+        writePref(NOTIF_DESKTOP_PREF_KEY, 'off');
+      } else {
+        const permission =
+          window.Notification.permission === 'granted' ? 'granted' : await window.Notification.requestPermission();
+        writePref(NOTIF_DESKTOP_PREF_KEY, permission === 'granted' ? 'on' : 'off');
+        if (permission === 'granted') {
+          showToast({ icon: 'notifications_active', title: 'Desktop alerts on', body: 'You\'ll get a system alert for new notifications while this tab is in the background.', timeout: 4000 });
+        }
+      }
+      renderDesktopToggle();
+      return;
+    }
+
+    const row = event.target.closest('[data-notif-row]');
+    if (!row) return;
+    const n = state.items.find((item) => item.id === row.dataset.notifRow);
+    if (!n) return;
+
+    if (event.target.closest('[data-notif-toggle]')) {
+      setRead(n, !n.read_status);
+    } else if (event.target.closest('[data-notif-delete]')) {
+      state.items = state.items.filter((item) => item !== n);
+      if (!n.read_status) state.unread = Math.max(0, state.unread - 1);
+      renderBadge();
+      renderList();
+      try {
+        await apiFetch(`/api/notifications/${n.id}`, { method: 'DELETE' });
+        broadcast();
+      } catch {
+        await loadList();
+      }
+    } else if (event.target.closest('[data-notif-open]')) {
+      openFromNotification(n);
     }
   });
-  document.addEventListener('click', (event) => {
-    if (!panel.contains(event.target) && !bellBtn.contains(event.target)) panel.classList.add('hidden');
-  });
 
-  refresh();
-  setInterval(refresh, 20000); // polling, per the project's no-websockets decision
+  document.addEventListener('click', (event) => {
+    // isConnected: row actions re-render the list, detaching the clicked
+    // node -- that click was inside the panel. Toasts can open the panel.
+    if (
+      isOpen() &&
+      event.target.isConnected &&
+      !panel.contains(event.target) &&
+      !bellBtn.contains(event.target) &&
+      !event.target.closest('#univpulse-toasts')
+    ) {
+      closePanel();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && isOpen()) {
+      closePanel();
+      bellBtn.focus();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) poll(); // catch up immediately when the tab comes back
+  });
+  window.addEventListener('focus', () => poll());
+  channel?.addEventListener('message', () => loadList());
+
+  poll();
 }
 
 // --- Page bootstrap -----------------------------------------------------------
@@ -1062,8 +1660,9 @@ async function initUnivPulsePage(allowedRoles) {
 
   renderShell(auth.user);
   wireAccountMenu(auth.user);
-  wireNotifications();
+  wireNotifications(auth.user);
   const refreshFeed = await initIssuesFeed(auth.user);
+  handleIssueHash(); // #issue=<id> deep link (from a notification) -> highlight/open it
   // Reuse the same render() closure returned above rather than calling
   // initIssuesFeed(auth.user) again here -- a second call would (used
   // to) re-attach the feed's click/change listeners on top of the

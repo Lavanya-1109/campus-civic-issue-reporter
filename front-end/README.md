@@ -73,5 +73,8 @@ department dropdown and filter now loads the real list from
   login, and every dashboard redirects to the login page if that token
   is missing, expired, or wrong-role for that page (`requireAuth` in
   `assets/api.js`).
-- Notifications are a real (polled, no websockets) feature now — click
-  the bell icon on any dashboard.
+- Notifications are a real (polled, no websockets) feature — click the
+  bell on any page: unread/all tabs, mark (all) read, dismiss, toasts for
+  new ones, unread count in the tab title, optional desktop alerts, and a
+  click opens the issue with its status timeline (admins can advance the
+  status right there). `#issue=<id>` on any feed page highlights/opens it.
