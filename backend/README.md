@@ -136,6 +136,27 @@ Every decision is logged to `duplicate_checks`, which is what the
 SELECT decision, count(*) FROM duplicate_checks GROUP BY decision;
 ```
 
+## Tests
+
+`tests/` holds a pytest suite: unit tests for the duplicate-scoring
+functions (no database needed) and end-to-end API tests that mirror test
+cases TC-01 to TC-19 in the project report.
+
+```bash
+pip install -r requirements-dev.txt
+pytest                      # scoring unit tests only; API tests are skipped
+```
+
+The API tests need a **throwaway** Postgres database, because every run
+drops its `public` schema and reloads `schema.sql` + `seed.sql`. Never
+point it at Supabase (the suite refuses hosted URLs):
+
+```bash
+createdb civic_test
+export TEST_DATABASE_URL=postgresql+psycopg2://civic_user:civic_pass@localhost:5432/civic_test
+pytest -v
+```
+
 ## Photo storage (Cloudinary)
 
 With `CLOUDINARY_URL` set, `POST /api/uploads` stores photos on Cloudinary

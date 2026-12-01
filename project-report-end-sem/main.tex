@@ -862,15 +862,16 @@ specified, with particular attention to access control, duplicate detection and 
 
 \textbf{Approach.}
 \begin{itemize}
-  \item \textbf{Black-box API testing:} a Python script drives the REST API with real HTTP requests and compares status codes and response bodies against the expected outcome.
+  \item \textbf{Automated API testing:} a pytest suite in \texttt{backend/tests/} drives the REST API through Flask's test client and checks status codes and response bodies against the expected outcome (13 tests covering TC-01 to TC-19).
+  \item \textbf{Unit testing:} 8 pytest unit tests check the duplicate-scoring functions (tokenising, room matching, TF-IDF similarity) without a database.
   \item \textbf{Role-based testing:} each case is executed as the appropriate seeded account (student, faculty, department administrator, super-admin) to confirm the permission matrix.
   \item \textbf{Boundary testing:} escalation at exactly the threshold, duplicate score around 0.45, skipped status transitions and fake image uploads.
   \item \textbf{Manual UI walkthrough:} the screenshots in Section~4.4 were captured during an end-to-end walkthrough in Google Chrome.
 \end{itemize}
 
-\textbf{Environment.} macOS, Python 3.13, Flask development server, PostgreSQL 16 loaded with
+\textbf{Environment.} macOS, Python 3.13, pytest 8, PostgreSQL 16 loaded with
 \texttt{schema.sql} and \texttt{seed.sql} (11 users, 7 categories, 6 departments, 6 issues); the
-database was reset before the run.
+suite resets the database automatically before each run (\texttt{pytest} from \texttt{backend/}; see its README).
 
 \textbf{Entry / exit criteria.} Testing starts once the schema and seed load cleanly and
 \texttt{/api/health} returns \texttt{ok}; it ends when every case has been executed and all
