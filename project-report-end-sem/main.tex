@@ -1,0 +1,1011 @@
+\documentclass[11pt,a4paper]{article}
+
+% ============================ Packages ============================
+\usepackage[a4paper,top=2.2cm,bottom=2.2cm,left=2.3cm,right=2.3cm,headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,shapes.multipart,arrows.meta,positioning,calc,fit,backgrounds}
+\usepackage{booktabs,array,tabularx,longtable,multirow}
+\usepackage{enumitem}
+\setlist{itemsep=1pt,topsep=3pt,parsep=0pt,leftmargin=1.4em}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\usepackage{float}
+\newenvironment{keep}{\par\noindent\begin{minipage}{\textwidth}\setlength{\parskip}{5pt}}{\end{minipage}\par\vspace{6pt}}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{titletoc}
+\usepackage{xspace}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{tiet}{HTML}{9E1B32}
+\definecolor{boxfill}{HTML}{FBEFF1}
+\definecolor{grayfill}{HTML}{F3F4F6}
+\definecolor{greenfill}{HTML}{EAF6EE}
+\definecolor{bluefill}{HTML}{EAF1FB}
+
+\newcommand{\sysname}{Civic Issue Reporter\xspace}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.25}
+\raggedbottom
+
+% Headings -- compact, no wasted space
+\titleformat{\section}{\normalfont\Large\bfseries}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{0pt}{8pt}
+\titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\subsubsection}{0pt}{8pt}{3pt}
+% Every top-level section begins on a fresh page
+\newcommand{\newsection}[1]{\clearpage\section{#1}}
+
+% Header / footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small UCS503 -- Software Engineering}
+\fancyhead[R]{\small \sysname}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% TikZ styles shared by all diagrams
+\tikzset{
+  >={Latex[length=2.2mm]},
+  every node/.style={font=\sffamily\footnotesize},
+  proc/.style={draw,rounded corners=3pt,fill=boxfill,align=center,minimum height=7mm,inner sep=4pt},
+  term/.style={draw,rounded corners=3pt,fill=grayfill,align=center,minimum height=7mm,inner sep=4pt},
+  dec/.style={draw,diamond,aspect=2.2,fill=bluefill,align=center,inner sep=1pt},
+  startnode/.style={circle,fill=black,minimum size=3.5mm,inner sep=0},
+  endnode/.style={circle,draw,double,double distance=1.2pt,fill=black,minimum size=3mm,inner sep=0},
+  bubble/.style={draw,circle,fill=boxfill,align=center,minimum size=17mm,inner sep=1pt},
+  ext/.style={draw,fill=grayfill,align=center,minimum height=7mm,inner sep=4pt},
+  store/.style={draw=none,align=left,minimum height=6mm,inner sep=3pt,
+     append after command={[draw] (\tikzlastnode.north west)--(\tikzlastnode.north east)
+       (\tikzlastnode.south west)--(\tikzlastnode.south east)
+       (\tikzlastnode.north west)--(\tikzlastnode.south west)}},
+  lbl/.style={font=\sffamily\scriptsize,fill=white,inner sep=1pt},
+  cls/.style={draw,rectangle split,rectangle split parts=3,fill=white,align=left,
+     rectangle split part fill={boxfill,white,white},inner sep=3pt,font=\sffamily\scriptsize,text width=#1},
+  cls/.default=4.2cm,
+  comp/.style={draw,fill=bluefill,minimum height=9mm,align=center,inner sep=4pt},
+}
+
+\begin{document}
+
+% ============================ Title page ============================
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+{\large\bfseries THAPAR INSTITUTE OF ENGINEERING AND TECHNOLOGY\par}
+\vspace{2.2cm}
+{\fontsize{30}{36}\selectfont\bfseries CIVIC ISSUE REPORTER\par}
+\vspace{0.4cm}
+{\large A Role-Based Web Platform for Reporting, Routing and Resolving\\Campus Infrastructure Issues at TIET\par}
+\vspace{1.2cm}
+{\Large\bfseries UCS503 -- Software Engineering Project Report\par}
+\vspace{0.2cm}
+{\large END-SEMESTER EVALUATION\par}
+\vspace{1.4cm}
+{\large\bfseries Submitted by\par}
+\vspace{0.3cm}
+\begin{tabular}{ll}
+\toprule
+\textbf{Roll Number} & \textbf{Student Name}\\
+\midrule
+1024030227 & Lavanya Sharma\\
+1024030309 & Parismita Thapa\\
+1024030389 & Rudra Yadav\\
+1024030291 & Nadeem Esrar\\
+\bottomrule
+\end{tabular}
+
+\vspace{1cm}
+B.E. Third Year, Computer Engineering (COE)\\
+Group No.: 3C22
+
+\vspace{0.6cm}
+\textbf{Submitted to:} Ms.\ Anushka
+
+\vfill
+\includegraphics[width=3.2cm]{images/tiet-logo-red.png}\par
+\vspace{0.5cm}
+{\bfseries Department of Computer Science and Engineering\par}
+TIET, Patiala\par
+November 2026
+\end{titlepage}
+
+% ============================ Contents ============================
+\pagenumbering{roman}
+\setcounter{tocdepth}{2}
+\tableofcontents
+\clearpage
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+% ===================================================================
+\section{Project Selection Phase}
+% ===================================================================
+\begin{keep}
+\subsection{Software Bid}
+
+\textbf{Project Title:} \sysname -- a role-based web platform for reporting, routing and
+resolving campus infrastructure issues at TIET.
+
+\textbf{Problem Statement.}
+Infrastructure faults on the TIET campus -- exposed wiring, leaking taps, missing fire
+extinguishers, broken furniture, Wi-Fi dead zones -- are reported informally today: in hostel
+WhatsApp groups, verbally to wardens, or by ad-hoc email to department staff. As a result:
+\begin{itemize}
+  \item there is no single source of truth, so the same fault is reported many times to different people;
+  \item a reporter cannot see whether a complaint was received or what stage it has reached;
+  \item safety-critical faults compete for the same informal attention as cosmetic ones;
+  \item facilities management has no aggregate view of recurring problem areas.
+\end{itemize}
+The bottleneck is therefore not maintenance capacity but \emph{visibility and routing}.
+
+\textbf{Proposed Solution.}
+A web application where students and faculty report an issue with a photo, category and
+structured location (Building $\rightarrow$ Floor $\rightarrow$ Area/Room). The category
+automatically routes the report to the responsible department, a duplicate detector suggests
+upvoting an existing open report instead of filing a new one, popular issues auto-escalate to
+\emph{High Priority}, and in-app notifications close the feedback loop at every status change.
+
+\textbf{Scope of Work.}
+\begin{itemize}
+  \item Sign-up, login and JWT-based role-based access control for four roles (Student, Faculty, Administrator, Super-Admin).
+  \item Issue reporting with photo upload (Cloudinary), category and structured location.
+  \item Category-to-department routing with manual override.
+  \item Duplicate detection using location, department and TF-IDF description similarity.
+  \item Upvoting, threshold-based auto-escalation and a one-way status lifecycle (Reported $\rightarrow$ Ongoing $\rightarrow$ Finished).
+  \item In-app notifications for four event types, delivered by polling.
+  \item Department-scoped and campus-wide dashboards, a public reports feed and an analytics page.
+  \item Containerised deployment on Render with a managed PostgreSQL database (Supabase).
+\end{itemize}
+
+\textbf{Development Approach.}
+The team followed an iterative, \emph{schema-first} approach: the relational schema for every
+feature was designed first, after which the API, the user interface and the integration
+features (duplicate detection, escalation, notifications) were built in weekly increments
+and tracked in the shared GitHub repository.
+
+\end{keep}
+\begin{keep}
+\subsection{Project Overview}
+
+\sysname serves four kinds of users from one code base. \textbf{Students} and \textbf{Faculty}
+share identical permissions: they report issues, browse every report read-only, and upvote
+existing reports. An \textbf{Administrator} is scoped to exactly one department and moves that
+department's issues through their lifecycle. The \textbf{Super-Admin} has the same powers over
+\emph{all} departments and is alerted whenever an issue escalates anywhere on campus.
+
+Location is captured as structured fields instead of GPS, because GPS is unreliable indoors and
+map APIs add cost; structured fields also make duplicate matching a simple field comparison
+instead of a geospatial calculation. Escalation uses a per-category threshold stored in the
+database (default 5 upvotes) so that safety-critical categories can later be tuned to escalate
+sooner than cosmetic ones.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Layer} & \textbf{Technology}\\
+\midrule
+Frontend & HTML5, Tailwind CSS, vanilla JavaScript (dashboards); React 18 + Vite (login / sign-up)\\
+Backend & Python 3.12, Flask 3, Flask-JWT-Extended, SQLAlchemy 2, bcrypt, Gunicorn\\
+Database & PostgreSQL (Supabase, ap-south-1) with \texttt{pg\_trgm} indexes\\
+Image storage & Cloudinary (local-disk fallback in development)\\
+Duplicate detection & TF-IDF cosine similarity + fuzzy room matching (pure Python)\\
+Deployment & Docker (multi-stage build), Render web service, \texttt{render.yaml} blueprint\\
+Tools & Git, GitHub, VS Code, MkDocs, Mermaid, LaTeX\\
+\bottomrule
+\end{tabularx}
+\caption{Technology stack}
+\label{tab:stack}
+\end{table}
+
+\end{keep}
+% ===================================================================
+\newsection{Analysis Phase}
+% ===================================================================
+\begin{keep}
+\subsection{Use Cases}
+\subsubsection{Use-Case Diagram}
+
+Figure~\ref{fig:usecase} shows the system boundary and its four actors. Student and Faculty are
+functionally identical; \emph{Report Issue} always \texttt{<<include>>}s \emph{Check for
+Duplicate Issue}. The Super-Admin is a generalisation of the Administrator with
+campus-wide scope.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth]{images/use_case_diagram.png}
+\caption{Use-case diagram of the Civic Issue Reporter}
+\label{fig:usecase}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsubsection{Use-Case Templates}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}>{\bfseries}p{2.6cm}p{13.2cm}@{}}
+\toprule
+\multicolumn{2}{@{}l}{\textbf{UC-01 \quad Report an Issue}}\\
+\midrule
+Actors & Student, Faculty (primary); Administrator (notified)\\
+Precondition & User is logged in with role \texttt{student} or \texttt{faculty}.\\
+Main flow & 1. User fills title, category, building, floor, area/room, description and optionally a photo.
+ 2. System suggests the department from the category. 3. System runs the duplicate check (UC-02).
+ 4. No likely duplicate: issue is stored as \texttt{Reported}, routed, and the department administrator is notified.\\
+Alternate flow & 3a. A likely duplicate is shown; the user upvotes it (UC-03) or chooses \emph{Not the same -- submit as new}.\\
+Postcondition & A new issue (or an upvote) exists and the decision is logged in \texttt{duplicate\_checks}.\\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{UC-02 \quad Check for Duplicate Issue} (included by UC-01)}\\
+\midrule
+Main flow & Filter open issues in the same department, building and floor; score each by 0.7 $\times$ text similarity + 0.3 $\times$ room similarity; return up to three candidates with score $\geq 0.45$.\\
+Postcondition & Candidates are shown -- the system never merges or rejects a report automatically.\\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{UC-03 \quad Upvote an Issue}}\\
+\midrule
+Actors & Student, Faculty\\
+Main flow & 1. User upvotes an open issue. 2. System stores one upvote per user. 3. Reporter receives an upvote notification.
+ 4. If the count reaches the category threshold, priority becomes \emph{High} and the Super-Admin, department administrator and reporter are notified.\\
+Exception & A second upvote by the same user is rejected (HTTP 409).\\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{UC-04 \quad Update Issue Status}}\\
+\midrule
+Actors & Administrator (own department), Super-Admin (any department)\\
+Main flow & 1. Admin opens the issue queue. 2. Advances one step: \texttt{Reported}$\rightarrow$\texttt{Ongoing}$\rightarrow$\texttt{Finished}.
+ 3. System writes \texttt{status\_history} and notifies the reporter and every upvoter.\\
+Exception & Skipping a state is rejected (400); an issue outside the admin's department is invisible (404).\\
+\bottomrule
+\end{tabular}
+\caption{Use-case templates}\label{tab:uctemplates}
+\end{table}
+
+
+\end{keep}
+\begin{keep}
+\subsection{Activity Diagram and Swimlane Diagram}
+
+Figure~\ref{fig:activity} traces the complete life of a report across four swimlanes, from
+submission and duplicate handling to escalation and resolution.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[node distance=6mm]
+  % lanes
+  \def\lw{4.3}
+  \foreach \i/\t in {0/Student / Faculty,1/Web Frontend,2/Flask API + PostgreSQL,3/Administrator / Super-Admin}{
+    \draw[gray] (\i*\lw,0.6) rectangle ++(\lw,-17.3);
+    \fill[boxfill] (\i*\lw,0.6) rectangle ++(\lw,-0.8);
+    \draw[gray] (\i*\lw,0.6) rectangle ++(\lw,-0.8);
+    \node[font=\sffamily\small\bfseries] at (\i*\lw+\lw/2,0.2) {\t};
+  }
+  \node[startnode] (s) at (2.15,-0.8) {};
+  \node[proc] (fill) at (2.15,-1.8) {Fill report form\\(title, category, location, photo)};
+  \node[proc] (route) at (6.45,-1.8) {Suggest department\\from category};
+  \node[proc] (chk) at (10.75,-3.2) {Run duplicate check\\(dept + building + floor,\\TF-IDF \& room score)};
+  \node[dec] (dup) at (6.45,-4.9) {Likely\\duplicate?};
+  \node[dec] (ch) at (2.15,-6.6) {Same\\issue?};
+  \node[proc] (up) at (2.15,-8.6) {Upvote existing\\report};
+  \node[proc] (photo) at (6.45,-6.6) {Upload photo\\(Cloudinary)};
+  \node[proc] (save) at (10.75,-6.6) {Create issue\\status = Reported};
+  \node[proc] (nn) at (14.95,-6.6) {Receive\\new-report alert};
+  \node[proc] (cnt) at (10.75,-8.6) {Store upvote,\\notify reporter};
+  \node[dec] (thr) at (10.75,-10.4) {count $\geq$\\threshold?};
+  \node[proc] (esc) at (14.95,-10.4) {Priority = High;\\Super-Admin alerted};
+  \node[proc] (ong) at (14.95,-12.4) {Set status\\Ongoing};
+  \node[proc] (hist) at (10.75,-13.4) {Write status\_history;\\notify reporter \& upvoters};
+  \node[proc] (fin) at (14.95,-14.4) {Set status\\Finished};
+  \node[proc] (bell) at (6.45,-15.3) {Bell polls /summary\\(15\,s) and shows toast};
+  \node[proc] (see) at (2.15,-15.3) {Reporter sees\\progress};
+  \node[endnode] (e) at (2.15,-16.4) {};
+  \draw[->] (s)--(fill); \draw[->] (fill)--(route); \draw[->] (route.east)-|(chk.north);
+  \draw[->] (chk.south)|-(dup.east);
+  \draw[->] (dup.west)-|node[lbl,pos=0.3]{yes}(ch.north);
+  \draw[->] (dup.south)--node[lbl]{no}(photo.north);
+  \draw[->] (ch.south)--node[lbl]{yes}(up);
+  \draw[->] (ch.east)--node[lbl,above]{no}(photo.west);
+  \draw[->] (photo)--(save); \draw[->] (save)--(nn);
+  \draw[->] (up)--(cnt); \draw[->] (cnt)--(thr);
+  \draw[->] (thr)--node[lbl]{yes}(esc);
+  \draw[->] (thr.south)--node[lbl]{no}++(0,-0.9)-|(ong.south west) ;
+  \draw[->] (esc)--(ong); \draw[->] (nn.south) to[bend left=25] (ong.north east);
+  \draw[->] (ong)|-(hist.east); \draw[->] (ong)--(fin); \draw[->] (fin.west)--++(-1.2,0)|-(hist.east);
+  \draw[->] (hist.south)|-(bell.east); \draw[->] (bell)--(see); \draw[->] (see)--(e);
+\end{tikzpicture}}
+\caption{Activity / swimlane diagram of the reporting and resolution workflow}
+\label{fig:activity}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsection{Data Flow Diagrams (DFDs)}
+\subsubsection{DFD Level 0}
+
+The context diagram (Figure~\ref{fig:dfd0}) treats the system as a single process exchanging
+data with its three external entities.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.66\textwidth]{images/dfd_level0.pdf}
+\caption{DFD Level 0 (context diagram)}
+\label{fig:dfd0}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsubsection{DFD Level 1}
+
+Level 1 (Figure~\ref{fig:dfd1}) decomposes the system into five processes and four data stores:
+D1 Issues, D2 Departments, D3 Upvotes and D4 Notifications.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\textwidth]{images/dfd_level1.pdf}
+\caption{DFD Level 1}
+\label{fig:dfd1}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsubsection{DFD Level 2}
+
+Figure~\ref{fig:dfd2} expands Process 1 (\emph{Submit \& Check Duplicate}) and Process 4
+(\emph{Check Escalation}), the two processes that hold the system's core logic.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}
+  \node[ext] (rep) at (0,0) {Student /\\Faculty};
+  \node[bubble] (p11) at (3.4,0) {1.1\\Validate\\report};
+  \node[bubble] (p12) at (7.2,0) {1.2\\Resolve\\department};
+  \node[bubble] (p13) at (11,0) {1.3\\Select open\\bucket};
+  \node[bubble] (p14) at (11,-3.6) {1.4\\Score\\similarity};
+  \node[bubble] (p15) at (7.2,-3.6) {1.5\\Record\\decision};
+  \node[store] (d2) at (7.2,2.3) {D2\; Categories / Departments};
+  \node[store] (d1) at (14.6,-1.8) {D1\; Issues};
+  \node[store] (d5) at (3.4,-5.6) {D5\; Duplicate checks};
+  \node[store] (d3) at (11,-6.6) {D3\; Upvotes};
+  \node[bubble] (p41) at (14.6,-6.6) {4.1\\Compare\\threshold};
+  \node[bubble] (p42) at (14.6,-10) {4.2\\Raise\\priority};
+  \node[bubble] (p5) at (9.8,-10) {5\\Generate\\notification};
+  \node[ext] (sa) at (5.6,-10) {Super-Admin /\\Admin / Reporter};
+  \node[store] (d4) at (9.8,-12.1) {D4\; Notifications};
+  \draw[->] (rep)--node[lbl,above]{report}(p11);
+  \draw[->] (p11)--node[lbl,above]{valid report}(p12);
+  \draw[->] (d2)--node[lbl,right]{category $\rightarrow$ dept}(p12);
+  \draw[->] (p12)--node[lbl,above]{dept id}(p13);
+  \draw[->] (d1.north) |- node[lbl,pos=0.7,above]{open issues, same dept/building/floor}(p13.east);
+  \draw[->] (p13)--node[lbl,right]{candidates}(p14);
+  \draw[->] (p14)--node[lbl,above]{scores $\geq$ 0.45}(p15);
+  \draw[->] (p15) -| node[lbl,pos=0.75]{matches}(rep.south);
+  \draw[->] (p15)--node[lbl,above]{decision}(d5.east);
+  \draw[->] (p15.east) to[bend left=10] node[lbl,pos=0.6]{new issue}(d1.west);
+  \draw[->] (p15.south) |- node[lbl,pos=0.8,above]{upvote}(d3.west);
+  \draw[->] (d3)--node[lbl,above]{count}(p41);
+  \draw[->] (p41)--node[lbl,right]{crossed}(p42);
+  \draw[->] (p42.north east) to[bend right=30] node[lbl,right]{priority = high}(d1.south);
+  \draw[->] (p42)--node[lbl,above]{escalation event}(p5);
+  \draw[->] (p5)--node[lbl,above]{alerts}(sa);
+  \draw[->] (p5)--(d4);
+\end{tikzpicture}}
+\caption{DFD Level 2 for duplicate checking (Process 1) and escalation (Process 4)}
+\label{fig:dfd2}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsection{Software Requirements Specification (IEEE 830 Format)}
+
+\textbf{1. Introduction.}
+\emph{Purpose:} specify the requirements of the \sysname, version 1.0.
+\emph{Scope:} a web application for the TIET community to report, de-duplicate, route, prioritise and
+track campus infrastructure issues. \emph{Definitions:} RBAC -- role-based access control;
+JWT -- JSON Web Token; TF-IDF -- term frequency--inverse document frequency.
+
+\textbf{2. Overall Description.}
+\emph{Product perspective:} a standalone three-tier web system (browser, Flask REST API,
+PostgreSQL) with Cloudinary for images. \emph{User classes:} Student, Faculty, Administrator,
+Super-Admin. \emph{Operating environment:} any modern desktop or mobile browser; the server runs in
+a Docker container. \emph{Constraints:} free-tier hosting, no paid map APIs, administrators are
+provisioned by the institution and cannot self-register.
+\emph{Assumptions:} every user holds a \texttt{thapar.edu} account; one department owns each category.
+
+\textbf{3. Specific Requirements.}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X l@{}}
+\toprule
+\textbf{ID} & \textbf{Functional requirement} & \textbf{Priority}\\
+\midrule
+FR-01 & Students and faculty shall sign up and log in; admin roles are pre-provisioned. & High\\
+FR-02 & Every API request except login/sign-up shall carry a valid JWT; role and department are re-checked server-side. & High\\
+FR-03 & A reporter shall submit title, description, category, building, floor, area/room and an optional photo ($\leq$ 8 MB, PNG/JPEG/WEBP/HEIC). & High\\
+FR-04 & The system shall route a report to its category's default department and allow a manual override. & High\\
+FR-05 & Before saving, the system shall show up to three likely duplicates among open issues and let the user upvote or submit as new. & High\\
+FR-06 & A user shall upvote an issue at most once. & High\\
+FR-07 & When upvotes reach the category threshold (default 5) the issue shall become High Priority and the Super-Admin shall be notified. & High\\
+FR-08 & Administrators shall advance status one step at a time, only within their department; the Super-Admin within all departments. & High\\
+FR-09 & The system shall notify users of new reports, status changes, upvotes and escalations. & Medium\\
+FR-10 & Users shall browse, filter and search all reports and view an issue's status timeline. & Medium\\
+FR-11 & The system shall present analytics by status, category and department. & Low\\
+\bottomrule
+\end{tabularx}
+\caption{Functional requirements}
+\label{tab:fr}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{ID} & \textbf{Category} & \textbf{Non-functional requirement}\\
+\midrule
+NFR-01 & Security & Passwords hashed with bcrypt; JWT expires after 60 min; production refuses to start with a weak secret; uploads verified by magic bytes.\\
+NFR-02 & Performance & Duplicate check queries only an indexed bucket (\texttt{department, status}) and (\texttt{building, floor}), so its cost does not grow with history.\\
+NFR-03 & Integrity & One upvote per user enforced by a unique constraint; status changes and escalation run in a single transaction.\\
+NFR-04 & Usability & Responsive UI usable on phones; a report can be filed in under a minute.\\
+NFR-05 & Portability & Single Docker image, configured entirely by environment variables.\\
+NFR-06 & Availability & Health-check endpoint \texttt{/api/health} used by the hosting platform.\\
+\bottomrule
+\end{tabularx}
+\caption{Non-functional requirements}
+\label{tab:nfr}
+\end{table}
+
+\textbf{4. External Interfaces.} User interface -- web pages served by the Flask application;
+software interfaces -- PostgreSQL over TLS and the Cloudinary upload API; communication -- HTTPS
+with JSON bodies.
+
+\end{keep}
+\begin{keep}
+\subsection{User Stories and Story Cards}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l p{6.6cm} p{6.2cm} c@{}}
+\toprule
+\textbf{ID} & \textbf{Story} & \textbf{Acceptance criteria} & \textbf{Priority}\\
+\midrule
+US-01 & As a \emph{student}, I want to report a broken fixture with a photo and exact room so that the right team can find it. & Report saved as \emph{Reported}, routed to the category's department, visible in \emph{My Reports}. & High\\
+US-02 & As a \emph{student}, I want to be told if my problem is already reported so that I upvote instead of duplicating. & Matching open report shown with \% match and an \emph{Upvote this instead} button. & High\\
+US-03 & As a \emph{reporter}, I want a notification when my issue changes status so that I know it is being handled. & Bell badge and toast within one polling cycle of the change. & High\\
+US-04 & As a \emph{department admin}, I want to see only my department's queue so that I can act on what I own. & Queue filtered server-side; other departments' issues return 404. & High\\
+US-05 & As the \emph{super-admin}, I want widely-upvoted issues to be escalated automatically so that urgent faults surface without manual triage. & At threshold, priority becomes High and I receive an escalation alert. & Medium\\
+US-06 & As a \emph{faculty member}, I want to browse and filter every campus report so that I know the state of my block. & Reports page filters by status, department and category; search works on title and room. & Medium\\
+US-07 & As the \emph{super-admin}, I want analytics by category and department so that recurring hotspots are visible. & Analytics page shows counts and resolution figures. & Low\\
+\bottomrule
+\end{tabular}
+\caption{User stories and story cards}\label{tab:stories}
+\end{table}
+
+
+\end{keep}
+% ===================================================================
+\newsection{Design Phase}
+% ===================================================================
+\begin{keep}
+\subsection{Class Diagram}
+
+Figure~\ref{fig:class} shows the domain model implemented in \texttt{database/orm/models.py}.
+Each \texttt{Category} belongs to a default \texttt{Department} and carries its own escalation
+threshold; \texttt{StatusHistory} and \texttt{DuplicateCheck} are audit classes that make the
+status timeline and duplicate-detection precision measurable.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}
+  \node[cls=4.4cm] (user) at (0,0) {\textbf{User}
+    \nodepart{second}- id : UUID\\- name : String\\- email : String\\- password\_hash : String\\- role : Role\\- department\_id : UUID [0..1]
+    \nodepart{third}+ signup(), login()\\+ is\_admin() : bool};
+  \node[cls=4.6cm] (issue) at (6.6,0) {\textbf{Issue}
+    \nodepart{second}- id : UUID\\- title, description : String\\- building, floor, area\_room\\- photo\_url : String\\- status : IssueStatus\\- priority : Priority\\- upvote\_count : int\\- was\_department\_overridden\\- created\_at, resolved\_at
+    \nodepart{third}+ next\_status() : IssueStatus\\+ advance(by : User)\\+ escalate\_if\_needed()};
+  \node[cls=4.2cm] (dept) at (13,1.3) {\textbf{Department}
+    \nodepart{second}- id : UUID\\- name : String
+    \nodepart{third}+ administrators()};
+  \node[cls=4.2cm] (cat) at (13,-2.6) {\textbf{Category}
+    \nodepart{second}- id : UUID\\- name : String\\- escalation\_threshold : int
+    \nodepart{third}+ default\_department()};
+  \node[cls=4.0cm] (up) at (0,-6.2) {\textbf{Upvote}
+    \nodepart{second}- id : UUID\\- created\_at
+    \nodepart{third}\{unique (issue, user)\}};
+  \node[cls=4.4cm] (notif) at (6.6,-7) {\textbf{Notification}
+    \nodepart{second}- id : UUID\\- type : NotificationType\\- message : String\\- read\_status : bool
+    \nodepart{third}+ mark\_read(), mark\_unread()};
+  \node[cls=4.2cm] (hist) at (13,-6.6) {\textbf{StatusHistory}
+    \nodepart{second}- old\_status, new\_status\\- changed\_by : User\\- changed\_at
+    \nodepart{third}};
+  \node[cls=4.0cm] (dc) at (-0.2,-10.4) {\textbf{DuplicateCheck}
+    \nodepart{second}- similarity\_score : float\\- decision : upvoted | filed\_as\_new
+    \nodepart{third}};
+  \node[cls=3.4cm] (dup) at (6.6,-10.6) {\textbf{DuplicateDetector}
+    \nodepart{second}- TEXT\_WEIGHT = 0.70\\- AREA\_WEIGHT = 0.30\\- THRESHOLD = 0.45
+    \nodepart{third}+ find\_duplicates()\\+ text\_similarity()};
+  \draw (user.east) -- node[lbl,above,pos=0.5]{reports} node[lbl,above,pos=0.1]{1} node[lbl,above,pos=0.9]{0..*} (issue.west);
+  \draw (issue.east) -- node[lbl,above,pos=0.15]{0..*} node[lbl,above,pos=0.85]{1} node[lbl,above]{owned by}(dept.west);
+  \draw (issue.east) -- node[lbl,below,pos=0.15]{0..*} node[lbl,below,pos=0.85]{1} node[lbl,below]{classified by}(cat.west);
+  \draw (cat.north) -- node[lbl,right]{default dept}(dept.south);
+  \draw (user.south) -- node[lbl,left,pos=0.15]{1} node[lbl,left,pos=0.85]{0..*} node[lbl,right]{casts}(up.north);
+  \draw (up.east) -- node[lbl,below,pos=0.85]{1} node[lbl,below,pos=0.15]{0..*}(issue.south west);
+  \draw (issue.south) -- node[lbl,right,pos=0.2]{1} node[lbl,right,pos=0.8]{0..*} node[lbl,left]{triggers}(notif.north);
+  \draw (issue.south east) -- node[lbl,right,pos=0.85]{0..*} node[lbl,above]{logs}(hist.north west);
+  \draw (user.south west) to[bend right=20] node[lbl,left]{receives} (notif.west);
+  \draw (dc.north) -- node[lbl,left]{matched} ++(0,0.9) -| (up.south west);
+  \draw[dashed,->] (dup.east) -| node[lbl,pos=0.2,above]{\guillemotleft use\guillemotright} (issue.south east);
+  \draw[dashed,->] (dup.west) -- node[lbl,above]{\guillemotleft create\guillemotright}(dc.east);
+\end{tikzpicture}}
+\caption{Class diagram of the domain model}
+\label{fig:class}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsection{Sequence Diagram}
+
+Figure~\ref{fig:seq} shows the messages exchanged when a student submits a report that turns
+out to be a duplicate and chooses to upvote it, including the escalation branch.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}
+  \def\top{0}\def\bot{-13.2}
+  \foreach \x/\n in {0/:Student,3.4/:Web UI,6.8/:Issues API,10.2/:DuplicateDetector,13.6/:PostgreSQL,17/:NotificationService}{
+     \node[draw,fill=boxfill,minimum width=2.6cm,minimum height=7mm,font=\sffamily\footnotesize\bfseries] at (\x,\top) {\n};
+     \draw[dashed,gray] (\x,\top-0.35)--(\x,\bot);
+  }
+  \def\m#1#2#3#4{\draw[->] (#1,#4)--node[lbl,above]{#3}(#2,#4);}
+  \def\r#1#2#3#4{\draw[->,dashed] (#1,#4)--node[lbl,above]{#3}(#2,#4);}
+  \m{0}{3.4}{1: fill form + submit}{-1.0}
+  \m{3.4}{6.8}{2: POST /issues/check-duplicates}{-1.8}
+  \m{6.8}{10.2}{3: find\_duplicates(report)}{-2.6}
+  \m{10.2}{13.6}{4: open issues in bucket}{-3.4}
+  \r{13.6}{10.2}{5: candidate rows}{-4.2}
+  \draw[->] (10.2,-4.7) -- ++(0.7,0) -- node[lbl,right]{6: score = 0.7 text + 0.3 room} ++(0,-0.5) -- ++(-0.7,0);
+  \r{10.2}{6.8}{7: matches (score $\geq$ 0.45)}{-5.9}
+  \r{6.8}{3.4}{8: 200 \{duplicates\}}{-6.6}
+  \r{3.4}{0}{9: show duplicate prompt}{-7.3}
+  \m{0}{3.4}{10: Upvote this instead}{-8.1}
+  \m{3.4}{6.8}{11: POST /issues/\{id\}/upvote}{-8.8}
+  \m{6.8}{13.6}{12: insert upvote, count++, log decision}{-9.5}
+  \m{6.8}{17}{13: upvote\_activity(reporter)}{-10.2}
+  \draw[fill=grayfill,opacity=0.5] (6.5,-10.55) rectangle (17.5,-12.0);
+  \node[lbl,fill=grayfill,draw,anchor=north west] at (6.5,-10.55) {\textbf{opt} [count $\geq$ threshold]};
+  \m{6.8}{13.6}{14: priority = high}{-11.25}
+  \m{6.8}{17}{15: escalation(super-admin, admin, reporter)}{-11.7}
+  \r{6.8}{3.4}{16: 201 \{issue\}}{-12.5}
+  \r{3.4}{0}{17: toast ``Upvoted''}{-13.0}
+\end{tikzpicture}}
+\caption{Sequence diagram: duplicate check, upvote and escalation}
+\label{fig:seq}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsection{Collaboration Diagram}
+
+Figure~\ref{fig:collab} presents the status-update scenario as a collaboration (communication)
+diagram: the numbered messages show the order of interaction between objects.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.9\textwidth}{!}{%
+\begin{tikzpicture}
+  \node[ext,minimum width=2.8cm] (ad) at (0,0) {\underline{:Administrator}};
+  \node[ext,minimum width=2.8cm] (ui) at (6,0) {\underline{:Dashboard UI}};
+  \node[ext,minimum width=2.8cm] (api) at (12,0) {\underline{:Issues API}};
+  \node[ext,minimum width=2.8cm] (auth) at (12,3.2) {\underline{:RBAC decorator}};
+  \node[ext,minimum width=2.8cm] (is) at (12,-3.6) {\underline{issue:Issue}};
+  \node[ext,minimum width=2.8cm] (sh) at (6,-3.6) {\underline{:StatusHistory}};
+  \node[ext,minimum width=2.8cm] (ns) at (18,-3.6) {\underline{:NotificationService}};
+  \node[ext,minimum width=2.8cm] (rp) at (18,0) {\underline{reporter:User}};
+  \draw (ad)--node[lbl,above=2pt]{1: select ``Mark Ongoing''}(ui);
+  \draw ([yshift=1.5mm]ui.east)--node[lbl,above=2pt]{2: PATCH /issues/\{id\}/status $\rightarrow$}([yshift=1.5mm]api.west);
+  \draw ([yshift=-1.5mm]ui.east)--node[lbl,below=2pt]{$\leftarrow$ 9: 200 \{issue\}}([yshift=-1.5mm]api.west);
+  \draw (api)--node[lbl,right=3pt,align=left]{3: check role \&\\department scope}(auth);
+  \draw (api)--node[lbl,right=3pt,align=left]{4: verify next\_status\\5: set status}(is);
+  \draw (is)--node[lbl,above=2pt]{$\leftarrow$ 6: append(old, new, by)}(sh);
+  \draw (api.south east)--node[lbl,above right=1pt,pos=0.4]{7: status\_change()}(ns.north west);
+  \draw (ns)--node[lbl,right=3pt,align=left]{8: notify reporter\\\& upvoters}(rp);
+\end{tikzpicture}}
+\caption{Collaboration diagram: administrator updates an issue's status}
+\label{fig:collab}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsection{State Chart Diagrams}
+
+An issue has two orthogonal state dimensions (Figure~\ref{fig:state}): its \emph{lifecycle},
+which only administrators advance and which can never move backwards or skip a step, and its
+\emph{priority}, which only the upvote threshold changes and which never de-escalates.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[st/.style={draw,rounded corners=8pt,fill=boxfill,minimum width=2.6cm,minimum height=1cm,align=center}]
+  \node[font=\sffamily\small\bfseries] at (4.6,1.5) {(a) Lifecycle};
+  \node[startnode] (s) at (-1.6,0) {};
+  \node[st] (r) at (1,0) {Reported};
+  \node[st] (o) at (4.8,0) {Ongoing};
+  \node[st] (f) at (8.6,0) {Finished\\\scriptsize resolved\_at set};
+  \node[endnode] (e) at (11,0) {};
+  \draw[->] (s)--node[lbl,above]{submit}(r);
+  \draw[->] (r)--node[lbl,above,align=center]{admin\\advances}(o);
+  \draw[->] (o)--node[lbl,above,align=center]{admin\\advances}(f);
+  \draw[->] (f)--(e);
+  \draw[->] (r) to[loop below] node[lbl,below]{upvote / dup.\ match}(r);
+  \draw[->] (o) to[loop below] node[lbl,below]{upvote}(o);
+  \node[font=\sffamily\scriptsize,align=left,draw,dashed,fill=white] at (8.6,-1.9) {Finished issues are excluded\\from duplicate matching};
+  \begin{scope}[xshift=13.5cm]
+  \node[font=\sffamily\small\bfseries] at (2.6,1.5) {(b) Priority};
+  \node[startnode] (s2) at (-0.8,0) {};
+  \node[st] (n) at (1.2,0) {Normal};
+  \node[st] (h) at (5.2,0) {High};
+  \draw[->] (s2)--(n);
+  \draw[->] (n)--node[lbl,above,align=center]{[upvotes $\geq$\\threshold]}(h);
+  \draw[->] (n) to[loop below] node[lbl,below]{[upvotes $<$ threshold]}(n);
+  \draw[->] (h) to[loop below] node[lbl,below]{un-upvote (no de-escalation)}(h);
+  \end{scope}
+\end{tikzpicture}}
+\caption{State chart diagrams of an Issue}
+\label{fig:state}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsection{Database Design}
+
+The relational schema (Figure~\ref{fig:er}) contains eight tables. Enumerated types
+(\texttt{user\_role}, \texttt{issue\_status}, \texttt{issue\_priority},
+\texttt{notification\_type}, \texttt{duplicate\_decision}) keep invalid values out at the
+database level, and indexes on \texttt{(department\_id, status)}, \texttt{(building, floor)}
+and a trigram GIN index on \texttt{description} support the duplicate check and dashboards.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[tb/.style={draw,rectangle split,rectangle split parts=2,rectangle split part fill={tiet!85,white},
+    font=\sffamily\scriptsize,align=left,text width=3.5cm,inner sep=3pt}]
+  \node[tb] (d) at (0,0) {\textcolor{white}{\textbf{departments}}\nodepart{second}\textbf{PK} id\\name (UK)};
+  \node[tb] (c) at (0,-3) {\textcolor{white}{\textbf{categories}}\nodepart{second}\textbf{PK} id\\name (UK)\\\textbf{FK} default\_department\_id\\escalation\_threshold};
+  \node[tb] (u) at (5,1) {\textcolor{white}{\textbf{users}}\nodepart{second}\textbf{PK} id\\name, email (UK)\\password\_hash\\role\\\textbf{FK} department\_id};
+  \node[tb] (i) at (5,-4) {\textcolor{white}{\textbf{issues}}\nodepart{second}\textbf{PK} id\\\textbf{FK} reporter\_id, category\_id,\\\quad department\_id\\title, description, photo\_url\\building, floor, area\_room\\status, priority, upvote\_count\\created\_at, updated\_at, resolved\_at};
+  \node[tb] (up) at (10,1.2) {\textcolor{white}{\textbf{upvotes}}\nodepart{second}\textbf{PK} id\\\textbf{FK} issue\_id, user\_id\\UK(issue\_id, user\_id)};
+  \node[tb] (n) at (10,-1.6) {\textcolor{white}{\textbf{notifications}}\nodepart{second}\textbf{PK} id\\\textbf{FK} user\_id, issue\_id\\type, message, read\_status};
+  \node[tb] (h) at (10,-4.5) {\textcolor{white}{\textbf{status\_history}}\nodepart{second}\textbf{PK} id\\\textbf{FK} issue\_id, changed\_by\\old\_status, new\_status};
+  \node[tb] (dc) at (10,-7.2) {\textcolor{white}{\textbf{duplicate\_checks}}\nodepart{second}\textbf{PK} id\\\textbf{FK} user\_id, matched\_issue\_id\\similarity\_score, decision};
+  \draw[->] (c)--(d); \draw[->] (u.west)-|(d.north); \draw[->] (i.west)-|(c.south); \draw[->] (i)--(u);
+  \draw[->] (i.north west) to[bend left=10] (d.south east);
+  \draw[->] (up.west)--(u.east); \draw[->] (up.south west)--(i.north east);
+  \draw[->] (n.west)--(i.east); \draw[->] (h.west)--(i.east); \draw[->] (dc.west)--(i.south east);
+\end{tikzpicture}}
+\caption{Entity--relationship (physical schema) diagram; arrows point from foreign key to referenced table}
+\label{fig:er}
+\end{figure}
+
+\end{keep}
+% ===================================================================
+\newsection{Implementation}
+% ===================================================================
+\begin{keep}
+\subsection{Component Diagram}
+
+The back end is a Flask application factory composed of five blueprints (Figure~\ref{fig:comp}).
+The ORM models live in \texttt{database/orm/} and are imported by the API rather than copied, so the
+schema is defined in exactly one place.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}
+  \node[draw,dashed,minimum width=4.4cm,minimum height=7.2cm,label={[font=\sffamily\small\bfseries]above:Browser (front-end/)}] at (0,-2.6) {};
+  \node[comp,fill=boxfill] (login) at (0,0) {Login / Sign-up\\\scriptsize React 18 + Vite};
+  \node[comp,fill=boxfill] (dash) at (0,-1.7) {Dashboards\\\scriptsize student, dept-admin, super-admin};
+  \node[comp,fill=boxfill] (rep) at (0,-3.4) {Reports \& Analytics};
+  \node[comp,fill=boxfill] (shared) at (0,-5.1) {api.js / shared.js\\\scriptsize JWT store, bell polling};
+  \node[draw,dashed,minimum width=9.4cm,minimum height=7.2cm,label={[font=\sffamily\small\bfseries]above:Flask application (backend/app)}] at (8.2,-2.6) {};
+  \node[comp] (auth) at (5.9,0) {auth\\\scriptsize JWT + RBAC decorators};
+  \node[comp] (iss) at (5.9,-1.9) {issues\\\scriptsize CRUD, status, upvote};
+  \node[comp] (dupc) at (10.5,-1.9) {duplicates.py\\\scriptsize TF-IDF scorer};
+  \node[comp] (notif) at (5.9,-3.8) {notifications\\\scriptsize service + routes};
+  \node[comp] (upl) at (10.5,-3.8) {uploads\\\scriptsize magic-byte check};
+  \node[comp] (dep) at (10.5,0) {departments\\\scriptsize departments, categories};
+  \node[comp,fill=greenfill] (orm) at (8.2,-5.5) {db.py $\rightarrow$ database/orm/models.py (SQLAlchemy)};
+  \node[comp,fill=grayfill,shape=cylinder,shape border rotate=90,aspect=0.2,minimum height=1.4cm] (pg) at (16,-5.5) {PostgreSQL\\\scriptsize (Supabase)};
+  \node[comp,fill=grayfill] (cl) at (16,-3.8) {Cloudinary};
+  \draw[->] (shared.east) -- node[lbl,above,pos=0.55]{REST / JSON} (iss.west);
+  \draw[->] (login.east)--(auth.west);
+  \draw[->] (iss)--(dupc); \draw[->] (iss)--(notif); \draw[->] (iss.north)--(auth.south);
+  \draw[->] (upl)--(cl); \draw[->] (orm)--(pg);
+  \draw[->] (notif.south) -- (notif.south|-orm.north); \draw[->] (dupc.south)--(dupc.south|-orm.north);
+\end{tikzpicture}}
+\caption{Component diagram}
+\label{fig:comp}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsection{Deployment Diagram}
+
+A multi-stage \texttt{Dockerfile} first builds the React login page with Node 22, then copies it
+into a \texttt{python:3.12-slim} image that runs Gunicorn (2 workers $\times$ 4 threads) as a
+non-root user. The image is deployed on Render (Singapore region, closest to the Supabase
+\texttt{ap-south-1} database) via the \texttt{render.yaml} blueprint, which also generates the JWT
+secret and injects the database and Cloudinary credentials as secrets.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[dev/.style={draw,fill=grayfill,minimum width=3.4cm,minimum height=1.6cm,align=center},
+   art/.style={draw,fill=white,align=center,font=\sffamily\scriptsize,inner sep=3pt}]
+  \node[dev] (cl) at (0,0) {\guillemotleft device\guillemotright\\\textbf{Client}\\\scriptsize desktop / mobile browser};
+  \node[draw,fill=grayfill,minimum width=7.2cm,minimum height=4.2cm] (rn) at (6.8,-0.2) {};
+  \node[font=\sffamily\footnotesize,anchor=north] at (rn.north) {\guillemotleft execution env\guillemotright\ \textbf{Render Web Service} (Docker, Singapore)};
+  \node[art] at (6.8,0.4) {\guillemotleft artifact\guillemotright\ civic-issue-reporter image\\Gunicorn $\rightarrow$ Flask \texttt{create\_app()}\\static front-end + React \texttt{dist/}};
+  \node[art] at (6.8,-1.2) {/api/health \quad env: DATABASE\_URL, JWT\_SECRET\_KEY,\\CLOUDINARY\_URL, DUPLICATE\_SIMILARITY\_THRESHOLD};
+  \node[dev] (db) at (13.4,0.9) {\guillemotleft database server\guillemotright\\\textbf{Supabase PostgreSQL}\\\scriptsize ap-south-1, TLS};
+  \node[dev] (cd) at (13.4,-1.6) {\guillemotleft cloud service\guillemotright\\\textbf{Cloudinary}\\\scriptsize issue photos (CDN)};
+  \node[dev] (gh) at (6.8,-4.2) {\guillemotleft repository\guillemotright\\\textbf{GitHub}};
+  \draw[<->] (cl)--node[lbl,above]{HTTPS}(rn);
+  \draw[<->] (rn.east|-db)--node[lbl,above]{SQL / TLS}(db);
+  \draw[<->] (rn.east|-cd)--node[lbl,above]{HTTPS API}(cd);
+  \draw[->] (gh)--node[lbl,right]{auto-deploy on push}(rn);
+  \draw[->,dashed] (cl.south) |- node[lbl,pos=0.75,above]{image CDN} (cd.south);
+\end{tikzpicture}}
+\caption{Deployment diagram}
+\label{fig:deploy}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsection{Key Implementation Details}
+
+\textbf{Duplicate detection} (\texttt{backend/app/issues/duplicates.py}). Department, building and
+floor are hard SQL filters over open issues only. Inside this bucket each candidate is scored as
+\[
+  \text{score} = 0.70 \times \cos_{\text{TF-IDF}}(\text{title}+\text{description}) \;+\; 0.30 \times \text{sim}(\text{area/room})
+\]
+using a domain stop-word list and \texttt{difflib} for the room field; clearly different room
+numbers (e.g.\ ``Room 204'' vs.\ ``Room 301'') veto a match. Because an identical room alone can
+contribute at most 0.30, no single weak signal can reach the 0.45 threshold. The reporter always
+decides, and the decision is stored in \texttt{duplicate\_checks}.
+
+\textbf{Escalation and notifications.} Each upvote increments \texttt{upvote\_count}, compares it
+with the category's \texttt{escalation\_threshold}, and on crossing it sets
+\texttt{priority = high} and creates escalation notifications -- all inside one database
+transaction. The front end polls \texttt{/api/notifications/summary} every 15\,s (60\,s when the tab
+is hidden) and fetches the full list only when the unread count changes.
+
+\textbf{Security.} Passwords are hashed with bcrypt; the JWT carries role and department, but every
+route re-checks them server-side. Administrators requesting another department's issue receive 404,
+so the issue's existence is not leaked. Uploads are limited to 8\,MB and validated by their magic
+bytes rather than their extension.
+
+\end{keep}
+\begin{keep}
+\subsection{Screenshots}
+\subsubsection{Authentication and Student Dashboard}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{images/01_login.png}\hfill
+\includegraphics[width=0.49\textwidth]{images/02_student.png}
+\caption{Login page (left) and student dashboard with personal statistics and report form (right)}
+\label{fig:ss1}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsubsection{Reporting and Duplicate Detection}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.3\textwidth}\centering
+\includegraphics[width=\textwidth,height=7.2cm,keepaspectratio]{images/07_form.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.67\textwidth}\centering
+\includegraphics[width=\textwidth]{images/08_duplicate.png}
+\end{minipage}
+\caption{Issue report form (left) and the duplicate prompt showing an 82\% match with an existing report (right)}
+\label{fig:ss2}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsubsection{Notifications and Public Reports}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{images/09_notifications.png}\hfill
+\includegraphics[width=0.49\textwidth]{images/03_reports.png}
+\caption{Notification panel with status, upvote and resolution alerts (left) and the campus-wide reports feed (right)}
+\label{fig:ss3}
+\end{figure}
+
+\end{keep}
+\begin{keep}
+\subsubsection{Administration and Analytics}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{images/05_deptadmin.png}\hfill
+\includegraphics[width=0.49\textwidth]{images/06_superadmin.png}\\[6pt]
+\includegraphics[width=0.49\textwidth]{images/04_analytics.png}
+\caption{Department-admin queue (top left), Super-Admin command centre with escalated issues (top right) and analytics page (bottom)}
+\label{fig:ss4}
+\end{figure}
+
+\end{keep}
+% ===================================================================
+\newsection{Testing}
+% ===================================================================
+\begin{keep}
+\subsection{Test Plan}
+
+\textbf{Objective.} Verify that every functional requirement in Table~\ref{tab:fr} behaves as
+specified, with particular attention to access control, duplicate detection and escalation.
+
+\textbf{Approach.}
+\begin{itemize}
+  \item \textbf{Black-box API testing:} a Python script drives the REST API with real HTTP requests and compares status codes and response bodies against the expected outcome.
+  \item \textbf{Role-based testing:} each case is executed as the appropriate seeded account (student, faculty, department administrator, super-admin) to confirm the permission matrix.
+  \item \textbf{Boundary testing:} escalation at exactly the threshold, duplicate score around 0.45, skipped status transitions and fake image uploads.
+  \item \textbf{Manual UI walkthrough:} the screenshots in Section~4.4 were captured during an end-to-end walkthrough in Google Chrome.
+\end{itemize}
+
+\textbf{Environment.} macOS, Python 3.13, Flask development server, PostgreSQL 16 loaded with
+\texttt{schema.sql} and \texttt{seed.sql} (11 users, 7 categories, 6 departments, 6 issues); the
+database was reset before the run.
+
+\textbf{Entry / exit criteria.} Testing starts once the schema and seed load cleanly and
+\texttt{/api/health} returns \texttt{ok}; it ends when every case has been executed and all
+\emph{High}-priority requirements pass.
+
+\end{keep}
+\begin{keep}
+\subsection{Test Cases}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}p{1.15cm}p{4.3cm}p{4.6cm}p{3.6cm}p{0.9cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Test case} & \textbf{Expected result} & \textbf{Observed} & \textbf{Result}\\
+\midrule
+TC-01 & Student self sign-up & Account created & HTTP 201 & Pass\\
+TC-02 & Sign-up with role \emph{administrator} & Rejected & HTTP 400 & Pass\\
+TC-03 & Login with wrong password & 401 Unauthorised & HTTP 401 & Pass\\
+TC-04 & Call \texttt{/api/issues} without JWT & 401 Unauthorised & HTTP 401 & Pass\\
+TC-05 & Submit Plumbing issue & Routed to Plumbing dept. & 201, Plumbing \& Sanitation & Pass\\
+TC-06 & Submit with manual department & \texttt{was\_department\_overridden} = true & 201, flag true & Pass\\
+TC-07 & Re-word an open report at same location & Candidate with score $\geq$ 0.45 & score 0.908 & Pass\\
+TC-08 & Submit that duplicate directly & 409 with candidates & HTTP 409 & Pass\\
+TC-09 & Submit with \texttt{confirm\_not\_duplicate} & Created as new & HTTP 201 & Pass\\
+TC-10 & Unrelated text, same room & No candidates & 0 candidates & Pass\\
+TC-11 & Upvote the same issue twice & 2nd upvote rejected & 201 then 409 & Pass\\
+TC-12 & Student changes status & 403 Forbidden & HTTP 403 & Pass\\
+TC-13 & Electrical admin updates Plumbing issue & Hidden (404) & HTTP 404 & Pass\\
+TC-14 & Reported $\rightarrow$ Finished directly & 400, step skipped & HTTP 400 & Pass\\
+TC-15 & Owning admin sets Ongoing & 200, status ongoing & HTTP 200 & Pass\\
+TC-16 & Fifth upvote (threshold 5) & Priority high, super-admin alerted & priority high, unread 1$\rightarrow$2 & Pass\\
+TC-17 & Reporter's notifications & Status, upvote, escalation alerts & all three types present & Pass\\
+TC-18 & Upload text file named \texttt{.png} & Rejected by magic-byte check & HTTP 400 & Pass\\
+TC-19 & Fetch status history & Timeline returned & HTTP 200, 2 entries & Pass\\
+\bottomrule
+\end{tabular}
+\caption{Test cases and recorded results}\label{tab:tests}
+\end{table}
+
+\textbf{Summary.} All 19 test cases passed (19/19). The duplicate detector separated a
+re-worded report (score 0.908) from an unrelated report in the same room (no candidate), and
+escalation triggered exactly at the fifth upvote.
+
+\textbf{Observations and limitations.} The 0.45 similarity threshold and the flat threshold of 5
+upvotes were chosen without real usage data; they are configurable through environment variables
+and the \texttt{categories} table and should be tuned after a campus pilot. Notifications use
+polling, so delivery can lag by up to 15 seconds.
+
+\end{keep}
+\begin{keep}
+\subsection{Test Reports by Peers}
+
+The deployed application was tested independently by four peers from another project group.
+Each peer signed up as a student, reported an issue, re-reported the same problem in different
+words, upvoted existing reports and followed an issue through its status changes. Their
+observations are recorded in Table~\ref{tab:peer}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}p{3.6cm}X@{}}
+\toprule
+\textbf{Peer name} & \textbf{Observation}\\
+\midrule
+Mahesh Kumar & The duplicate-detection feature works and helps reduce redundant complaints about the same problem.\\
+Arpit Kumar & When many complaints are reported, the feed might become too long to browse comfortably.\\
+Abhi Aggarwal & Upvoting works and helps identify concerns that are shared by many users.\\
+Kashish Goyal & Escalating a highly upvoted report to High Priority clearly signals that it needs faster resolution.\\
+\bottomrule
+\end{tabularx}
+\caption{Peer test report}
+\label{tab:peer}
+\end{table}
+
+\end{keep}
+% ===================================================================
+\newsection{Conclusion and Future Work}
+% ===================================================================
+
+The \sysname replaces informal complaint channels with a single, trackable workflow. All
+objectives of the proposal were met in the final build: structured reporting with photos,
+automatic and correctable department routing, duplicate detection with a human in the loop,
+threshold-based auto-escalation, a closed notification loop, and department-scoped and
+campus-wide dashboards -- deployed as a single Docker image on Render with a managed
+PostgreSQL database. All 19 API test cases passed.
+
+Two findings stand out. First, restricting duplicate comparison to \emph{open} issues in the same
+department, building and floor keeps the check both semantically correct (a recurring resolved
+fault is a new problem) and cheap, because its cost does not grow with history. Second, letting
+the reporter make the final duplicate decision turns every submission into a labelled data point
+(\texttt{duplicate\_checks}), which provides a precision signal for tuning the threshold later.
+
+\textbf{Future work.}
+\begin{itemize}
+  \item Run a bounded pilot in two hostel blocks and one academic block, and tune per-category escalation thresholds and the similarity threshold from the recorded data.
+  \item Replace TF-IDF with sentence embeddings once enough real descriptions exist.
+  \item Add email digests and a super-admin screen for editing escalation thresholds.
+  \item Add automated unit tests to a CI pipeline (GitHub Actions) alongside the existing MkDocs workflow.
+\end{itemize}
+
+% ===================================================================
+\newsection{Team Contributions}
+% ===================================================================
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{@{}p{3.8cm}X@{}}
+\toprule
+\textbf{Member} & \textbf{Contribution}\\
+\midrule
+\textbf{Lavanya Sharma}\newline\small 1024030227 & Project proposal and documentation; designed the database layer (schema, ER diagram, data dictionary, seed data, ORM models); prepared the use-case diagram and Level-1 DFD; maintained the repository and front-end updates.\\
+\textbf{Parismita Thapa}\newline\small 1024030309 & Wrote the README and the mid-semester report in LaTeX; prepared report diagrams (architecture, class and DFD figures); contributed to the project proposal.\\
+\textbf{Rudra Yadav}\newline\small 1024030389 & Implemented duplicate detection, Cloudinary photo uploads, the redesigned UI and the complete notification feedback loop; containerised the application and deployed it on Render.\\
+\textbf{Nadeem Esrar}\newline\small 1024030291 & Initial README and feature specification; built the front-end pages and shared scripts; integrated the front end, back end and database into the working prototype; finalised the proposal PDF.\\
+\bottomrule
+\end{tabularx}
+\caption{Team contributions}
+\label{tab:contrib}
+\end{table}
+
+All members took part in requirement analysis, design reviews, testing and preparation of
+this report.
+
+\vspace{8pt}
+\section*{References}
+\addcontentsline{toc}{section}{References}
+\begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=2pt]\small
+  \item I.~Sommerville, \emph{Software Engineering}, 10th ed. Pearson, 2016.
+  \item IEEE, ``IEEE Recommended Practice for Software Requirements Specifications,'' IEEE Std 830-1998.
+  \item M.~Fowler, \emph{UML Distilled}, 3rd ed. Addison-Wesley, 2004.
+  \item R.~T.~Fielding, ``Architectural Styles and the Design of Network-based Software Architectures,'' Ph.D.\ dissertation, Univ.\ of California, Irvine, 2000.
+  \item M.~Jones, J.~Bradley and N.~Sakimura, ``JSON Web Token (JWT),'' RFC 7519, IETF, 2015. \url{https://www.rfc-editor.org/rfc/rfc7519}
+  \item N.~Bettenburg, R.~Premraj, T.~Zimmermann and S.~Kim, ``Duplicate Bug Reports Considered Harmful \ldots Really?,'' in \emph{Proc.\ IEEE ICSM}, 2008, pp.~337--345.
+  \item The PostgreSQL Global Development Group, \emph{PostgreSQL Documentation}. \url{https://www.postgresql.org/docs/}
+  \item Pallets Projects, \emph{Flask Documentation}. \url{https://flask.palletsprojects.com/}
+  \item Render, \emph{Blueprint Specification}. \url{https://render.com/docs/blueprint-spec}
+\end{enumerate}
+
+\end{document}
