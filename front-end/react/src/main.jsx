@@ -64,7 +64,7 @@ function BrandPanel() {
           ))}
         </ul>
       </div>
-      <p className="brand-foot">UCS503 Course Project</p>
+      <p className="brand-foot">Thapar Institute of Engineering &amp; Technology</p>
     </aside>
   );
 }

@@ -888,7 +888,7 @@ function renderShell(user) {
           <span class="w-6 h-6 rounded-md brand-gradient text-white flex items-center justify-center"><span class="material-symbols-outlined icon-fill text-[14px]">campaign</span></span>
           <span class="font-headline font-bold text-primary">Civic Issue Reporter</span>
         </div>
-        <p class="text-center">&copy; ${new Date().getFullYear()} &middot; UCS503 Course Project &middot; Thapar Institute of Engineering &amp; Technology</p>
+        <p class="text-center">&copy; ${new Date().getFullYear()} &middot; Thapar Institute of Engineering &amp; Technology</p>
       </div>`;
   }
 }
